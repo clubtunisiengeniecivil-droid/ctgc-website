@@ -1,8 +1,12 @@
-import { DeployButton } from "@/components/deploy-button";
-import { EnvVarWarning } from "@/components/env-var-warning";
+
 import { AuthButton } from "@/components/auth-button";
 import { ThemeSwitcher } from "@/components/theme-switcher";
-import { hasEnvVars } from "@/lib/utils";
+import {
+  LayoutDashboard,
+  CalendarDays,
+  UserRoundPlus,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -12,44 +16,86 @@ export default function ProtectedLayout({
   children: React.ReactNode;
 }) {
   return (
-    <main className="min-h-screen flex flex-col items-center">
-      <div className="flex-1 w-full flex flex-col gap-20 items-center">
-        <nav className="w-full flex justify-center border-b border-b-foreground/10 h-16">
-          <div className="w-full max-w-5xl flex justify-between items-center p-3 px-5 text-sm">
-            <div className="flex gap-5 items-center font-semibold">
-              <Link href={"/"}>Next.js Supabase Starter</Link>
-              <div className="flex items-center gap-2">
-                <DeployButton />
+    <div className="min-h-screen bg-background">
+      <header className="border-b">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+          <Link href="/protected" className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
+              C
+            </div>
+            <div>
+              <div className="font-bold tracking-tight">CTGC</div>
+              <div className="text-xs text-muted-foreground">
+                Administration Portal
               </div>
             </div>
-            {!hasEnvVars ? (
-              <EnvVarWarning />
-            ) : (
-              <Suspense>
-                <AuthButton />
-              </Suspense>
-            )}
-          </div>
-        </nav>
-        <div className="flex-1 flex flex-col gap-20 max-w-5xl p-5">
-          {children}
-        </div>
+          </Link>
 
-        <footer className="w-full flex items-center justify-center border-t mx-auto text-center text-xs gap-8 py-16">
-          <p>
-            Powered by{" "}
-            <a
-              href="https://supabase.com/?utm_source=create-next-app&utm_medium=template&utm_term=nextjs"
-              target="_blank"
-              className="font-bold hover:underline"
-              rel="noreferrer"
-            >
-              Supabase
-            </a>
+          <div className="flex items-center gap-4">
+            <ThemeSwitcher />
+            <Suspense>
+              <AuthButton />
+            </Suspense>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto flex max-w-7xl flex-col md:flex-row">
+        <aside className="w-full border-b p-4 md:min-h-[calc(100vh-65px)] md:w-64 md:border-b-0 md:border-r">
+          <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Administration
           </p>
-          <ThemeSwitcher />
-        </footer>
+
+          <nav className="flex gap-2 md:flex-col">
+            <Link
+              href="/protected"
+              className="flex items-center gap-3 rounded-lg bg-accent px-3 py-2.5 text-sm font-medium"
+            >
+              <LayoutDashboard size={18} />
+              Dashboard
+            </Link>
+
+            <Link
+              href="/protected#campaigns"
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <CalendarDays size={18} />
+              Campaigns
+            </Link>
+
+            <Link
+              href="/protected/applications"
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <UserRoundPlus size={18} />
+              Applications
+            </Link>
+
+            <Link
+              href="/protected/members"
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <Users size={18} />
+              Members
+            </Link>
+          </nav>
+
+          <div className="mt-8 hidden rounded-lg bg-muted p-4 md:block">
+            <p className="text-sm font-semibold">CTGC Admin</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Manage your organization's recruitment and membership activity.
+            </p>
+          </div>
+        </aside>
+
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          {children}
+        </main>
       </div>
-    </main>
+
+      <footer className="border-t px-4 py-5 text-center text-xs text-muted-foreground">
+        Club Tunisien du Génie Civil · Administration Portal
+      </footer>
+    </div>
   );
 }
