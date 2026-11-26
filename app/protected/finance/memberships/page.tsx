@@ -14,7 +14,6 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { recordMembershipPaymentAction } from "./actions";
 
-export const dynamic = "force-dynamic";
 
 type MemberPayment = {
   member_id: string;
@@ -382,3 +381,5 @@ export default async function MembershipPaymentsPage({
     </div>
   );
 }
+
+export const instant = false;
