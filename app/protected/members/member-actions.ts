@@ -1,10 +1,17 @@
+
 "use server";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-function redirectWithMessage(type: "success" | "error", message: string): never {
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function redirectWithMessage(
+  type: "success" | "error",
+  message: string
+): never {
   redirect(`/protected/members?${type}=${encodeURIComponent(message)}`);
 }
 
@@ -24,9 +31,7 @@ export async function updateMemberStatusAction(formData: FormData) {
   const newStatus = String(formData.get("new_status") ?? "");
   const note = String(formData.get("note") ?? "").trim().slice(0, 500);
 
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(memberId)
-  ) {
+  if (!uuidPattern.test(memberId)) {
     redirectWithMessage("error", "Invalid membership record.");
   }
 
@@ -36,22 +41,28 @@ export async function updateMemberStatusAction(formData: FormData) {
 
   const supabase = await getAdminClient();
 
-  const { data, error } = await supabase.rpc("admin_update_member_status", {
-    p_member_id: memberId,
-    p_new_status: newStatus,
-    p_note: note || null,
-  });
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_status",
+    {
+      p_member_id: memberId,
+      p_new_status: newStatus,
+      p_note: note || null,
+    }
+  );
 
-  if (error) {
-    redirectWithMessage("error", error.message);
-  }
+  if (error) redirectWithMessage("error", error.message);
 
   if (!data || data.success !== true) {
-    redirectWithMessage("error", data?.message || "The membership status could not be updated.");
+    redirectWithMessage(
+      "error",
+      data?.message || "The membership status could not be updated."
+    );
   }
 
   revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
   revalidatePath("/protected");
+
   redirectWithMessage(
     "success",
     `Membership status changed to ${newStatus}.`
@@ -61,9 +72,7 @@ export async function updateMemberStatusAction(formData: FormData) {
 export async function renewMemberAction(formData: FormData) {
   const memberId = String(formData.get("member_id") ?? "");
 
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(memberId)
-  ) {
+  if (!uuidPattern.test(memberId)) {
     redirectWithMessage("error", "Invalid membership record.");
   }
 
@@ -73,15 +82,67 @@ export async function renewMemberAction(formData: FormData) {
     p_member_id: memberId,
   });
 
-  if (error) {
-    redirectWithMessage("error", error.message);
-  }
+  if (error) redirectWithMessage("error", error.message);
 
   if (!data || (Array.isArray(data) && data.length === 0)) {
     redirectWithMessage("error", "The membership could not be renewed.");
   }
 
   revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
   revalidatePath("/protected");
+
   redirectWithMessage("success", "Membership renewed for 12 months.");
+}
+
+export async function updateMemberNotesAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const notes = String(formData.get("internal_notes") ?? "").trim();
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (notes.length > 5000) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        "Notes must not exceed 5,000 characters."
+      )}`
+    );
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_notes",
+    {
+      p_member_id: memberId,
+      p_notes: notes || null,
+    }
+  );
+
+  if (error) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        error.message
+      )}`
+    );
+  }
+
+  if (!data || data.success !== true) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        data?.message || "Unable to save notes."
+      )}`
+    );
+  }
+
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected/members");
+
+  redirect(
+    `/protected/members/${memberId}?success=${encodeURIComponent(
+      "Administrative notes saved successfully."
+    )}`
+  );
 }

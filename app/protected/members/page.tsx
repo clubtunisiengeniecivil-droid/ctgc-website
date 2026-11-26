@@ -315,6 +315,13 @@ export default async function MembersPage({ searchParams }: PageProps) {
                           <td className="px-5 py-4">{formatDate(member.expires_at)}</td>
                           <td className="px-5 py-4">
                             <div className="space-y-3">
+                              <Link
+                                href={`/protected/members/${member.id}`}
+                                className="inline-flex rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
+                              >
+                               View Profile
+                              </Link>
+                                
                               {memberStatus === "active" && (
                                 <form action={updateMemberStatusAction} className="space-y-2">
                                   <input type="hidden" name="member_id" value={member.id} />
