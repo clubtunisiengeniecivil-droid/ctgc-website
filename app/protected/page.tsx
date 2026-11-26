@@ -1,4 +1,5 @@
 
+import { connection } from "next/server";
 import Link from "next/link";
 import CampaignActions from "./campaign-actions";
 import CampaignForm from "./campaign-form";
@@ -222,6 +223,8 @@ function ActivityIcon({ status }: { status: string }) {
 }
 
 export default async function ProtectedPage() {
+    await connection();
+
   const supabase = await createClient();
 
   const { data: authData, error: authError } =

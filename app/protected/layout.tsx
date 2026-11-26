@@ -1,4 +1,5 @@
 
+import { connection } from "next/server";
 import { AuthButton } from "@/components/auth-button";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import {
@@ -11,11 +12,12 @@ import {
 import Link from "next/link";
 import { Suspense } from "react";
 
-export default function ProtectedLayout({
-  children,
+export default async function ProtectedLayout({
+    children,
 }: {
   children: React.ReactNode;
 }) {
+  await connection();
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b">
