@@ -9,11 +9,13 @@ import {
   Users,
   CalendarDays,
   Receipt,
+  History,
 } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/server";
 import { recordMembershipPaymentAction } from "./actions";
 
+export const instant = false;
 
 type MemberPayment = {
   member_id: string;
@@ -34,10 +36,12 @@ type Overview = {
 };
 
 function money(value: number) {
-  return new Intl.NumberFormat("fr-TN", {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  }).format(value) + " DT";
+  return (
+    new Intl.NumberFormat("fr-TN", {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3,
+    }).format(value) + " DT"
+  );
 }
 
 function date(value: string | null) {
@@ -104,8 +108,12 @@ export default async function MembershipPaymentsPage({
           </div>
 
           <div className="rounded-xl border bg-card px-5 py-3">
-            <p className="text-xs text-muted-foreground">Annual membership fee</p>
-            <p className="text-2xl font-bold">{money(overview?.annual_fee ?? 30)}</p>
+            <p className="text-xs text-muted-foreground">
+              Annual membership fee
+            </p>
+            <p className="text-2xl font-bold">
+              {money(overview?.annual_fee ?? 30)}
+            </p>
           </div>
         </div>
       </div>
@@ -162,7 +170,9 @@ export default async function MembershipPaymentsPage({
             <Wallet className="h-5 w-5 text-amber-600" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold">Record a membership payment</h2>
+            <h2 className="text-lg font-semibold">
+              Record a membership payment
+            </h2>
             <p className="text-sm text-muted-foreground">
               Record a payment against a member and a specific membership period.
             </p>
@@ -338,23 +348,29 @@ export default async function MembershipPaymentsPage({
                   <th className="px-5 py-3">Expiry date</th>
                   <th className="px-5 py-3">Payment</th>
                   <th className="px-5 py-3 text-right">Paid amount</th>
+                  <th className="px-5 py-3 text-right">History</th>
                 </tr>
               </thead>
+
               <tbody className="divide-y">
                 {members.map((member) => (
                   <tr key={member.member_id}>
                     <td className="px-5 py-4 font-medium">
                       {member.full_name}
                     </td>
+
                     <td className="px-5 py-4">
                       {member.membership_number}
                     </td>
+
                     <td className="px-5 py-4 capitalize">
                       {member.status}
                     </td>
+
                     <td className="px-5 py-4">
                       {date(member.expires_at)}
                     </td>
+
                     <td className="px-5 py-4">
                       {member.paid ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-green-500/10 px-2.5 py-1 text-xs font-medium text-green-700">
@@ -368,8 +384,19 @@ export default async function MembershipPaymentsPage({
                         </span>
                       )}
                     </td>
+
                     <td className="px-5 py-4 text-right tabular-nums">
                       {money(Number(member.paid_amount) || 0)}
+                    </td>
+
+                    <td className="px-5 py-4 text-right">
+                      <Link
+                        href={`/protected/finance/memberships/history?member_id=${encodeURIComponent(member.member_id)}`}
+                        className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors hover:bg-muted"
+                      >
+                        <History className="h-4 w-4" />
+                        History
+                      </Link>
                     </td>
                   </tr>
                 ))}
@@ -381,5 +408,3 @@ export default async function MembershipPaymentsPage({
     </div>
   );
 }
-
-export const instant = false;
