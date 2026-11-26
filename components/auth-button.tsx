@@ -12,8 +12,9 @@ export async function AuthButton() {
   const user = data?.claims;
 
   return user ? (
-    <div className="flex items-center gap-4">
-      Hey, {user.email}!
+    <div className="flex items-center gap-3">
+      <Link href="/account" className="text-sm font-medium hover:underline">My account</Link>
+      <span className="hidden text-sm text-muted-foreground sm:inline">{user.email}</span>
       <LogoutButton />
     </div>
   ) : (

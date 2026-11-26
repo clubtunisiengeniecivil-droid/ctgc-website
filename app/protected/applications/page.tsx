@@ -74,7 +74,10 @@ function statusStyle(status: string) {
 function formatDate(value: string) {
   if (!value) return "—";
 
-  return new Date(value).toLocaleDateString("en-GB", {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleDateString("en-GB", {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -140,6 +143,11 @@ export default async function ApplicationsPage({
     applicationsResult.data as unknown as ApplicationsResponse | null;
 
   const applicationsError = applicationsResult.error;
+  const applicationsErrorMessage =
+    applicationsError?.message ??
+    (response?.success === false
+      ? response.message || "The database could not retrieve the applications."
+      : null);
   const campaigns = (campaignsResult.data ?? []) as Campaign[];
   const departments = (departmentsResult.data ?? []) as Department[];
 
@@ -321,9 +329,12 @@ export default async function ApplicationsPage({
           </div>
         </div>
 
-        {applicationsError ? (
-          <div className="p-6 text-sm text-red-600">
-            Unable to retrieve applications: {applicationsError.message}
+        {applicationsErrorMessage ? (
+          <div
+            role="alert"
+            className="p-6 text-sm text-red-600"
+          >
+            Unable to retrieve applications: {applicationsErrorMessage}
           </div>
         ) : applications.length === 0 ? (
           <div className="p-10 text-center">
@@ -351,11 +362,11 @@ export default async function ApplicationsPage({
                   <tr key={application.id} className="hover:bg-muted/30">
                     <td className="px-5 py-4">
                       <Link
-  href={`/protected/applications/${application.id}`}
-  className="font-medium text-primary hover:underline"
->
-  {application.full_name}
-</Link>
+                        href={`/protected/applications/${application.id}`}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        {application.full_name}
+                      </Link>
                       <p className="text-xs text-muted-foreground">
                         {application.email}
                       </p>
@@ -402,7 +413,7 @@ export default async function ApplicationsPage({
           </div>
         )}
 
-        {!applicationsError && total > 0 && (
+        {!applicationsErrorMessage && total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t p-5">
             <p className="text-sm text-muted-foreground">
               Page {currentPage} of {totalPages}
