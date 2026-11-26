@@ -5,10 +5,24 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export async function recordMembershipPaymentAction(
-  formData: FormData
-) {
+function addOneYear(dateString: string): string {
+  const [year, month, day] = dateString.split("-").map(Number);
+  const targetYear = year + 1;
+  const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+  const targetDay = Math.min(day, lastDay);
+
+  return `${targetYear}-${String(month).padStart(2, "0")}-${String(
+    targetDay
+  ).padStart(2, "0")}`;
+}
+
+export async function recordMembershipPaymentAction(formData: FormData) {
   const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+
+  if (!claimsData?.claims) {
+    redirect("/auth/login");
+  }
 
   const memberId = String(formData.get("member_id") ?? "");
   const amount = Number(formData.get("amount"));
@@ -17,25 +31,27 @@ export async function recordMembershipPaymentAction(
   const paymentMethod = String(formData.get("payment_method") ?? "");
   const referenceNumber =
     String(formData.get("reference_number") ?? "").trim() || null;
-  const transactionDate = String(
-    formData.get("transaction_date") ?? ""
-  );
+  const transactionDate = String(formData.get("transaction_date") ?? "");
   const description =
     String(formData.get("description") ?? "").trim() || null;
 
   const basePath = "/protected/finance/memberships";
 
+  const validDate = (value: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+
   if (
     !memberId ||
-    !Number.isFinite(amount) ||
-    amount <= 0 ||
-    !periodStart ||
-    !periodEnd ||
-    periodEnd < periodStart ||
-    !paymentMethod ||
-    !transactionDate
+    amount !== 30 ||
+    !validDate(periodStart) ||
+    !validDate(periodEnd) ||
+    !validDate(transactionDate) ||
+    periodEnd !== addOneYear(periodStart) ||
+    !["cash", "bank_transfer", "card", "other"].includes(paymentMethod)
   ) {
-    redirect(`${basePath}?error=${encodeURIComponent("Please check all required fields.")}`);
+    redirect(`${basePath}?error=invalid-payment-data`);
   }
 
   const { data, error } = await (supabase as any).rpc(
@@ -53,15 +69,12 @@ export async function recordMembershipPaymentAction(
   );
 
   if (error || !data?.success) {
-    redirect(
-      `${basePath}?error=${encodeURIComponent(
-        error?.message ?? "Could not record the payment."
-      )}`
-    );
+    redirect(`${basePath}?error=payment-failed`);
   }
 
   revalidatePath("/protected/finance");
   revalidatePath(basePath);
+  revalidatePath(`${basePath}/history`);
   revalidatePath("/protected/members");
 
   redirect(`${basePath}?success=payment-recorded`);

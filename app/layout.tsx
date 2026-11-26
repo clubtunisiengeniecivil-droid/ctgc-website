@@ -1,16 +1,33 @@
+
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import { ThemeProvider } from "next-themes";
+import { LanguageProvider } from "@/components/i18n/language-provider";
 import "./globals.css";
 
-const defaultUrl = process.env.VERCEL_URL
-  ? `https://${process.env.VERCEL_URL}`
-  : "http://localhost:3000";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(defaultUrl),
-  title: "Next.js and Supabase Starter Kit",
-  description: "The fastest way to build apps with Next.js and Supabase",
+  metadataBase: new URL("https://ctgc.tn"),
+  title: {
+    default: "CTGC — Club Tunisien du Génie Civil",
+    template: "%s | CTGC",
+  },
+  description:
+    "Plateforme officielle du Club Tunisien du Génie Civil. Découvrez nos activités, formations, événements et opportunités.",
+  openGraph: {
+    title: "CTGC — Club Tunisien du Génie Civil",
+    description:
+      "La plateforme officielle du Club Tunisien du Génie Civil.",
+    url: "https://ctgc.tn",
+    siteName: "CTGC",
+    locale: "fr_TN",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "CTGC — Club Tunisien du Génie Civil",
+    description:
+      "La plateforme officielle du Club Tunisien du Génie Civil.",
+  },
 };
 
 const geistSans = Geist({
@@ -25,15 +42,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="fr" dir="ltr" suppressHydrationWarning>
       <body className={`${geistSans.className} antialiased`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
           enableSystem
           disableTransitionOnChange
+          scriptProps={{ suppressHydrationWarning: true }}
         >
-          {children}
+          <LanguageProvider>{children}</LanguageProvider>
         </ThemeProvider>
       </body>
     </html>
