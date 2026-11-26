@@ -1,3 +1,4 @@
+import Link from "next/link";
 import CampaignActions from "./campaign-actions";
 import CampaignForm from "./campaign-form";
 import { createClient } from "@/lib/supabase/server";
@@ -10,7 +11,12 @@ import {
   ArrowUpRight,
   ShieldCheck,
   AlertCircle,
+  UserCheck,
+  UserX,
+  Hourglass,
+  ExternalLink,
 } from "lucide-react";
+
 export const instant = false;
 
 type Campaign = {
@@ -54,6 +60,31 @@ type ApplicationsData = {
   applications: Application[];
 };
 
+type MembershipStatistics = {
+  total_members: number;
+  active_members: number;
+  pending_members: number;
+  suspended_members: number;
+  expired_members: number;
+  rejected_members: number;
+  expiring_within_7_days: number;
+  expiring_within_30_days: number;
+  expiring_within_60_days: number;
+  past_expiry_date: number;
+  new_members_last_12_months: number;
+  monthly_membership_growth: {
+    month: string;
+    new_members: number;
+  }[];
+};
+
+type MembershipDashboardData = {
+  success: boolean;
+  generated_at?: string;
+  statistics?: MembershipStatistics;
+  message?: string;
+};
+
 function formatDate(value: string | null) {
   if (!value) return "—";
 
@@ -62,6 +93,16 @@ function formatDate(value: string | null) {
     month: "short",
     year: "numeric",
   }).format(new Date(value));
+}
+
+function formatMonth(value: string) {
+  const [year, month] = value.split("-");
+  const date = new Date(Number(year), Number(month) - 1, 1);
+
+  return new Intl.DateTimeFormat("fr-TN", {
+    month: "short",
+    year: "2-digit",
+  }).format(date);
 }
 
 function statusLabel(status: string) {
@@ -78,7 +119,7 @@ function statusLabel(status: string) {
     draft: "Draft",
   };
 
-  return labels[status] ?? status;
+  return labels[status] ?? status.replaceAll("_", " ");
 }
 
 function StatCard({
@@ -94,13 +135,39 @@ function StatCard({
 }) {
   return (
     <div className="rounded-xl border bg-card p-5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-medium text-muted-foreground">{title}</p>
-        <Icon size={19} className="text-muted-foreground" />
+        <Icon size={19} className="shrink-0 text-muted-foreground" />
       </div>
-      <p className="mt-3 text-3xl font-bold">{value}</p>
+      <p className="mt-3 text-3xl font-bold tabular-nums">{value}</p>
       <p className="mt-1 text-xs text-muted-foreground">{description}</p>
     </div>
+  );
+}
+
+function QuickAction({
+  href,
+  title,
+  description,
+}: {
+  href: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group flex items-center justify-between gap-3 rounded-xl border bg-card p-4 transition hover:border-primary/50 hover:bg-muted/40"
+    >
+      <div>
+        <p className="font-semibold">{title}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+      </div>
+      <ArrowUpRight
+        size={18}
+        className="shrink-0 text-muted-foreground transition group-hover:text-primary"
+      />
+    </Link>
   );
 }
 
@@ -117,20 +184,23 @@ export default async function ProtectedPage() {
   const [
     { data: campaignResult, error: campaignError },
     { data: applicationResult, error: applicationError },
+    { data: membershipResult, error: membershipError },
   ] = await Promise.all([
     supabase.rpc("get_recruitment_campaign_dashboard"),
     supabase.rpc("search_recruitment_applications", {
       p_limit: 5,
       p_offset: 0,
     }),
+    supabase.rpc("get_membership_dashboard"),
   ]);
 
   const dashboard = campaignResult as DashboardData | null;
   const applicationData = applicationResult as ApplicationsData | null;
+  const membershipDashboard =
+    membershipResult as MembershipDashboardData | null;
+  const membershipStats = membershipDashboard?.statistics;
 
-  const hasAdminError =
-    campaignError ||
-    !dashboard?.success;
+  const hasAdminError = campaignError || !dashboard?.success;
 
   if (hasAdminError) {
     return (
@@ -142,8 +212,8 @@ export default async function ProtectedPage() {
           </h1>
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
-          Your session is active, but the database did not authorize
-          access to the administration dashboard.
+          Your session is active, but the database did not authorize access
+          to the administration dashboard.
         </p>
         <p className="mt-2 text-xs text-muted-foreground">
           {campaignError?.message ?? "Unable to retrieve dashboard data."}
@@ -154,9 +224,7 @@ export default async function ProtectedPage() {
 
   const campaigns = dashboard.campaigns ?? [];
   const applications = applicationData?.applications ?? [];
-
-  const totalApplications =
-    applicationData?.total_applications ?? 0;
+  const totalApplications = applicationData?.total_applications ?? 0;
 
   const openCampaigns = campaigns.filter(
     (campaign) => campaign.status === "open",
@@ -167,6 +235,9 @@ export default async function ProtectedPage() {
       total + campaign.submitted + campaign.under_review,
     0,
   );
+
+  const growth = membershipStats?.monthly_membership_growth ?? [];
+  const maxGrowth = Math.max(1, ...growth.map((item) => item.new_members));
 
   return (
     <div className="space-y-8">
@@ -182,15 +253,201 @@ export default async function ProtectedPage() {
             Dashboard
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Welcome to the CTGC administration portal.
+            CTGC administration overview and operational activity.
           </p>
         </div>
 
         <div className="rounded-lg border px-4 py-2 text-sm">
           <span className="text-muted-foreground">System status: </span>
-          <span className="font-medium text-green-600">
-            Connected
-          </span>
+          <span className="font-medium text-green-600">Connected</span>
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-xl font-semibold">Membership overview</h2>
+          <p className="text-sm text-muted-foreground">
+            Current membership statistics from the CTGC database.
+          </p>
+        </div>
+
+        {membershipError || !membershipDashboard?.success || !membershipStats ? (
+          <div className="rounded-xl border border-destructive/30 p-5">
+            <div className="flex items-center gap-2">
+              <AlertCircle size={18} className="text-destructive" />
+              <p className="font-medium">Membership statistics unavailable</p>
+            </div>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {membershipError?.message ??
+                membershipDashboard?.message ??
+                "The membership dashboard did not return statistics. Recruitment data remains available."}
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+              <StatCard
+                title="Total members"
+                value={membershipStats.total_members}
+                description="All membership records"
+                icon={Users}
+              />
+              <StatCard
+                title="Active members"
+                value={membershipStats.active_members}
+                description="Currently active"
+                icon={UserCheck}
+              />
+              <StatCard
+                title="Pending members"
+                value={membershipStats.pending_members}
+                description="Awaiting processing"
+                icon={Hourglass}
+              />
+              <StatCard
+                title="Expired members"
+                value={membershipStats.expired_members}
+                description="Membership has expired"
+                icon={Clock}
+              />
+              <StatCard
+                title="Suspended members"
+                value={membershipStats.suspended_members}
+                description="Temporarily suspended"
+                icon={UserX}
+              />
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="rounded-xl border bg-card p-5">
+                <p className="text-sm text-muted-foreground">
+                  Expiring within 7 days
+                </p>
+                <p className="mt-2 text-2xl font-bold tabular-nums">
+                  {membershipStats.expiring_within_7_days}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Active memberships nearing expiry
+                </p>
+              </div>
+              <div className="rounded-xl border bg-card p-5">
+                <p className="text-sm text-muted-foreground">
+                  Expiring within 30 days
+                </p>
+                <p className="mt-2 text-2xl font-bold tabular-nums">
+                  {membershipStats.expiring_within_30_days}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Plan renewal follow-up
+                </p>
+              </div>
+              <div className="rounded-xl border bg-card p-5">
+                <p className="text-sm text-muted-foreground">
+                  New members · last 12 months
+                </p>
+                <p className="mt-2 text-2xl font-bold tabular-nums">
+                  {membershipStats.new_members_last_12_months}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Membership records created
+                </p>
+              </div>
+            </div>
+
+            {membershipStats.past_expiry_date > 0 && (
+              <div className="flex flex-col gap-3 rounded-xl border border-amber-300/60 bg-amber-50/60 p-4 text-amber-950 sm:flex-row sm:items-center sm:justify-between dark:bg-amber-950/20 dark:text-amber-100">
+                <div>
+                  <p className="font-semibold">
+                    {membershipStats.past_expiry_date} active membership(s)
+                    have passed their expiry date
+                  </p>
+                  <p className="mt-1 text-sm opacity-80">
+                    Review these records and update their membership status.
+                  </p>
+                </div>
+                <Link
+                  href="/protected/members"
+                  className="inline-flex w-fit items-center gap-2 rounded-lg border border-current/20 px-3 py-2 text-sm font-medium hover:bg-black/5 dark:hover:bg-white/5"
+                >
+                  Review members <ArrowUpRight size={15} />
+                </Link>
+              </div>
+            )}
+
+            {growth.length > 0 && (
+              <div className="rounded-xl border bg-card p-5">
+                <div className="mb-5 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
+                  <div>
+                    <h3 className="font-semibold">Membership growth</h3>
+                    <p className="text-xs text-muted-foreground">
+                      New membership records by month · last 12 months
+                    </p>
+                  </div>
+                  <span className="text-sm font-semibold">
+                    {membershipStats.new_members_last_12_months} new members
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 gap-3 sm:grid-cols-12">
+                  {growth.map((item) => (
+                    <div
+                      key={item.month}
+                      className="flex min-w-0 flex-col items-center gap-2"
+                    >
+                      <span className="text-xs font-medium tabular-nums">
+                        {item.new_members}
+                      </span>
+                      <div className="flex h-24 w-full items-end justify-center rounded-md bg-muted/60 p-1">
+                        <div
+                          className="w-full max-w-8 rounded-sm bg-primary"
+                          style={{
+                            height: `${Math.max(
+                              item.new_members > 0 ? 8 : 0,
+                              (item.new_members / maxGrowth) * 100,
+                            )}%`,
+                          }}
+                          title={`${item.new_members} new members`}
+                        />
+                      </div>
+                      <span className="truncate text-[10px] text-muted-foreground">
+                        {formatMonth(item.month)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-xl font-semibold">Quick actions</h2>
+          <p className="text-sm text-muted-foreground">
+            Shortcuts to the main administration areas.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <QuickAction
+            href="/protected/members"
+            title="Manage members"
+            description="Profiles, status, renewals and history"
+          />
+          <QuickAction
+            href="/protected/applications"
+            title="Review applications"
+            description="Evaluate candidates and decisions"
+          />
+          <QuickAction
+            href="#campaigns"
+            title="Recruitment campaigns"
+            description="Create and manage campaigns"
+          />
+          <QuickAction
+            href="#applications"
+            title="Recent applications"
+            description="View the latest submissions"
+          />
         </div>
       </section>
 
@@ -221,16 +478,11 @@ export default async function ProtectedPage() {
         />
       </section>
 
-      <section
-        id="campaigns"
-        className="scroll-mt-8 space-y-4"
-      >
+      <section id="campaigns" className="scroll-mt-8 space-y-4">
         <CampaignForm />
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-semibold">
-              Recruitment campaigns
-            </h2>
+            <h2 className="text-xl font-semibold">Recruitment campaigns</h2>
             <p className="text-sm text-muted-foreground">
               Overview of your recruitment campaigns.
             </p>
@@ -244,9 +496,7 @@ export default async function ProtectedPage() {
               className="mx-auto text-muted-foreground"
               size={32}
             />
-            <h3 className="mt-3 font-semibold">
-              No campaigns yet
-            </h3>
+            <h3 className="mt-3 font-semibold">No campaigns yet</h3>
             <p className="mt-1 text-sm text-muted-foreground">
               Your recruitment campaigns will appear here.
             </p>
@@ -260,9 +510,7 @@ export default async function ProtectedPage() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-semibold">
-                      {campaign.name_en}
-                    </h3>
+                    <h3 className="font-semibold">{campaign.name_en}</h3>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {campaign.name_fr}
                     </p>
@@ -302,15 +550,10 @@ export default async function ProtectedPage() {
         )}
       </section>
 
-      <section
-        id="applications"
-        className="scroll-mt-8 space-y-4"
-      >
+      <section id="applications" className="scroll-mt-8 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-semibold">
-              Recent applications
-            </h2>
+            <h2 className="text-xl font-semibold">Recent applications</h2>
             <p className="text-sm text-muted-foreground">
               The latest recruitment applications.
             </p>
@@ -328,9 +571,7 @@ export default async function ProtectedPage() {
               className="mx-auto text-muted-foreground"
               size={32}
             />
-            <h3 className="mt-3 font-semibold">
-              No applications yet
-            </h3>
+            <h3 className="mt-3 font-semibold">No applications yet</h3>
             <p className="mt-1 text-sm text-muted-foreground">
               Applications will appear here when candidates submit them.
             </p>
@@ -344,15 +585,14 @@ export default async function ProtectedPage() {
                   <th className="px-4 py-3 font-medium">Campaign</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Submitted</th>
+                  <th className="px-4 py-3 font-medium">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {applications.map((application) => (
                   <tr key={application.id}>
                     <td className="px-4 py-3">
-                      <p className="font-medium">
-                        {application.full_name}
-                      </p>
+                      <p className="font-medium">{application.full_name}</p>
                       <p className="text-xs text-muted-foreground">
                         {application.email}
                       </p>
@@ -370,12 +610,28 @@ export default async function ProtectedPage() {
                     <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                       {formatDate(application.submitted_at)}
                     </td>
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/protected/applications/${application.id}`}
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        Open <ExternalLink size={13} />
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+        <div>
+          <Link
+            href="/protected/applications"
+            className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+          >
+            View all applications <ArrowUpRight size={15} />
+          </Link>
+        </div>
       </section>
 
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
