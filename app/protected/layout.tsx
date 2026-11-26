@@ -6,6 +6,7 @@ import {
   CalendarDays,
   UserRoundPlus,
   Users,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -78,12 +79,20 @@ export default function ProtectedLayout({
               <Users size={18} />
               Members
             </Link>
+
+            <Link
+              href="/protected/finance"
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <Wallet size={18} />
+              Finance
+            </Link>
           </nav>
 
           <div className="mt-8 hidden rounded-lg bg-muted p-4 md:block">
             <p className="text-sm font-semibold">CTGC Admin</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Manage your organization's recruitment and membership activity.
+              Manage your organization's recruitment, membership and finances.
             </p>
           </div>
         </aside>
