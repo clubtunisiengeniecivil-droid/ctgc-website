@@ -47,7 +47,18 @@ export async function updateSession(request: NextRequest) {
   // Public routes accessible without authentication.
   const publicRoutes = [
     "/",
+    "/about",
+    "/academy",
+    "/career",
+    "/community-drops",
+    "/contact",
+    "/departments",
+    "/donations",
+    "/events",
+    "/membership",
+    "/partners",
     "/recruitment",
+    "/media",
     "/auth",
     "/login",
   ];

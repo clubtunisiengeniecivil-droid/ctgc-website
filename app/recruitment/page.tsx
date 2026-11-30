@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -32,7 +32,10 @@ type Department = {
 };
 
 export default function RecruitmentPage() {
-  const supabase = createClient();
+  // Memoized so the client isn't recreated on every render, which would
+  // otherwise turn `supabase` into an effect dependency that changes every
+  // time and re-triggers the data load on every render.
+  const supabase = useMemo(() => createClient(), []);
 
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -85,7 +88,7 @@ export default function RecruitmentPage() {
     }
 
     loadRecruitmentData();
-  }, []);
+  }, [supabase]);
 
   function handleFileChange(file: File | null) {
     setError("");

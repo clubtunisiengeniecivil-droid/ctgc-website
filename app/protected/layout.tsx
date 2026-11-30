@@ -2,22 +2,18 @@
 import { connection } from "next/server";
 import { AuthButton } from "@/components/auth-button";
 import { ThemeSwitcher } from "@/components/theme-switcher";
-import {
-  LayoutDashboard,
-  CalendarDays,
-  UserRoundPlus,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { AdminSidebar } from "@/components/admin-sidebar";
+import { NotificationBell } from "@/components/notification-bell";
 import Link from "next/link";
 import { Suspense } from "react";
 
 export default async function ProtectedLayout({
-    children,
+  children,
 }: {
   children: React.ReactNode;
 }) {
   await connection();
+
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b">
@@ -26,6 +22,7 @@ export default async function ProtectedLayout({
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
               C
             </div>
+
             <div>
               <div className="font-bold tracking-tight">CTGC</div>
               <div className="text-xs text-muted-foreground">
@@ -35,7 +32,12 @@ export default async function ProtectedLayout({
           </Link>
 
           <div className="flex items-center gap-4">
+            <Suspense fallback={null}>
+              <NotificationBell />
+            </Suspense>
+
             <ThemeSwitcher />
+
             <Suspense>
               <AuthButton />
             </Suspense>
@@ -49,52 +51,12 @@ export default async function ProtectedLayout({
             Administration
           </p>
 
-          <nav className="flex gap-2 md:flex-col">
-            <Link
-              href="/protected"
-              className="flex items-center gap-3 rounded-lg bg-accent px-3 py-2.5 text-sm font-medium"
-            >
-              <LayoutDashboard size={18} />
-              Dashboard
-            </Link>
-
-            <Link
-              href="/protected#campaigns"
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <CalendarDays size={18} />
-              Campaigns
-            </Link>
-
-            <Link
-              href="/protected/applications"
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <UserRoundPlus size={18} />
-              Applications
-            </Link>
-
-            <Link
-              href="/protected/members"
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <Users size={18} />
-              Members
-            </Link>
-
-            <Link
-              href="/protected/finance"
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <Wallet size={18} />
-              Finance
-            </Link>
-          </nav>
+          <AdminSidebar />
 
           <div className="mt-8 hidden rounded-lg bg-muted p-4 md:block">
             <p className="text-sm font-semibold">CTGC Admin</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Manage your organization's recruitment, membership and finances.
+              Manage your organization&apos;s recruitment, membership and finances.
             </p>
           </div>
         </aside>

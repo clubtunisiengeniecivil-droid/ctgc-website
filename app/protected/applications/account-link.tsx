@@ -23,7 +23,7 @@ export default function AccountLink({
 
   async function handleLink() {
     const confirmed = window.confirm(
-      "Link this application to the existing verified CTGC account matching the applicant's email?"
+      "Link this application to the existing verified CTGC account matching the applicant&apos;s email?"
     );
 
     if (!confirmed) return;
@@ -75,7 +75,7 @@ export default function AccountLink({
         <>
           <p className="mb-4 text-sm text-muted-foreground">
             Link this application to an existing verified CTGC
-            account matching the applicant's email address.
+            account matching the applicant&apos;s email address.
           </p>
 
           <button

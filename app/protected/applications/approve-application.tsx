@@ -1,4 +1,4 @@
-
+﻿
 "use client";
 
 import { useState } from "react";
@@ -67,18 +67,27 @@ export default function ApproveApplication({
 
       router.refresh();
     } catch (err: unknown) {
-  console.error("Approval error:", err);
+      console.error("Approval error:", err);
 
-  const errorMessage =
-    typeof err === "object" &&
-    err !== null &&
-    "message" in err &&
-    typeof err.message === "string"
-      ? err.message
-      : "An unexpected error occurred.";
+      if (err instanceof Error) {
+        console.error("Error message:", err.message);
+        console.error("Error stack:", err.stack);
+      }
 
-  setError(errorMessage);
-}
+      if (typeof err === "object" && err !== null) {
+        console.error(
+          "Full error:",
+          JSON.stringify(err, Object.getOwnPropertyNames(err), 2)
+        );
+      }
+
+      const errorMessage =
+        err instanceof Error
+          ? err.message
+          : "An unexpected error occurred while approving the application.";
+
+      setError(errorMessage);
+    }
   }
 
   return (
@@ -127,3 +136,4 @@ export default function ApproveApplication({
     </section>
   );
 }
+

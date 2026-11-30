@@ -18,6 +18,7 @@ const translations = {
     partners: "Partenaires",
     contact: "Contact",
     recruitment: "Recrutement",
+    drops: "Community Drops",
     login: "Espace membre",
     involved: "S'impliquer",
     open: "Ouvrir le menu",
@@ -34,6 +35,7 @@ const translations = {
     partners: "Partners",
     contact: "Contact",
     recruitment: "Recruitment",
+    drops: "Community Drops",
     login: "Member login",
     involved: "Get involved",
     open: "Open navigation",
@@ -50,6 +52,7 @@ const translations = {
     partners: "الشركاء",
     contact: "اتصل بنا",
     recruitment: "الانتداب",
+    drops: "إصدارات المجتمع",
     login: "فضاء الأعضاء",
     involved: "شارك معنا",
     open: "فتح القائمة",
@@ -68,6 +71,7 @@ const links = [
   { href: "/partners", key: "partners" },
   { href: "/contact", key: "contact" },
   { href: "/recruitment", key: "recruitment" },
+  { href: "/community-drops", key: "drops" },
 ] as const;
 
 export function MobileNavigation() {

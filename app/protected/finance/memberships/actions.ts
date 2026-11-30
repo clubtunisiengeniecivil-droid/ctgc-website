@@ -54,7 +54,12 @@ export async function recordMembershipPaymentAction(formData: FormData) {
     redirect(`${basePath}?error=invalid-payment-data`);
   }
 
-  const { data, error } = await (supabase as any).rpc(
+  const { data, error } = await (supabase as unknown as {
+    rpc: (name: string, args?: Record<string, unknown>) => Promise<{
+      data: unknown;
+      error: { message: string } | null;
+    }>;
+  }).rpc(
     "admin_record_membership_payment",
     {
       p_member_id: memberId,
@@ -68,7 +73,7 @@ export async function recordMembershipPaymentAction(formData: FormData) {
     }
   );
 
-  if (error || !data?.success) {
+  if (error || !(data as { success?: boolean } | null)?.success) {
     redirect(`${basePath}?error=payment-failed`);
   }
 

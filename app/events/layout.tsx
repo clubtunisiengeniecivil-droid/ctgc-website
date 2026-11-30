@@ -5,15 +5,13 @@ export const metadata: Metadata = {
   title: "Événements — Formations, visites techniques et rencontres",
   description:
     "Découvrez les activités du Club Tunisien du Génie Civil : formations, ateliers, conférences, séminaires, visites techniques et rencontres professionnelles en Tunisie.",
-
   alternates: {
     canonical: "/events",
   },
-
   openGraph: {
     title: "Événements et activités — Club Tunisien du Génie Civil",
     description:
-      "Explorez les formats d'activités du CTGC : apprentissage, échanges professionnels, visites de terrain et développement des compétences en génie civil.",
+      "Explorez les activités du CTGC : apprentissage, échanges professionnels, visites de terrain et développement des compétences en génie civil.",
     url: "https://ctgc.tn/events",
     siteName: "Club Tunisien du Génie Civil",
     locale: "fr_TN",
@@ -25,7 +23,6 @@ export const metadata: Metadata = {
       },
     ],
   },
-
   twitter: {
     card: "summary_large_image",
     title: "Événements — CTGC",

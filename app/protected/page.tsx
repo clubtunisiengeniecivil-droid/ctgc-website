@@ -1,10 +1,9 @@
-
-import { connection } from "next/server";
 import Link from "next/link";
 import CampaignActions from "./campaign-actions";
 import CampaignForm from "./campaign-form";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import {
   CalendarDays,
   Users,
@@ -17,8 +16,6 @@ import {
   UserX,
   Hourglass,
   ExternalLink,
-  Activity,
-  RefreshCw,
 } from "lucide-react";
 
 export const instant = false;
@@ -89,23 +86,6 @@ type MembershipDashboardData = {
   message?: string;
 };
 
-type MembershipActivity = {
-  id: string;
-  member_id: string;
-  member_name: string;
-  membership_number: string | null;
-  old_status: string | null;
-  new_status: string;
-  note: string | null;
-  created_at: string;
-  actor_name: string | null;
-};
-
-type MembershipActivityData = {
-  success: boolean;
-  activity: MembershipActivity[];
-};
-
 function formatDate(value: string | null) {
   if (!value) return "—";
 
@@ -113,16 +93,6 @@ function formatDate(value: string | null) {
     day: "2-digit",
     month: "short",
     year: "numeric",
-  }).format(new Date(value));
-}
-
-function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("fr-TN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
   }).format(new Date(value));
 }
 
@@ -148,10 +118,6 @@ function statusLabel(status: string) {
     open: "Open",
     closed: "Closed",
     draft: "Draft",
-    active: "Active",
-    suspended: "Suspended",
-    expired: "Expired",
-    pending: "Pending",
   };
 
   return labels[status] ?? status.replaceAll("_", " ");
@@ -206,25 +172,8 @@ function QuickAction({
   );
 }
 
-function ActivityIcon({ status }: { status: string }) {
-  if (status === "active") {
-    return <UserCheck size={17} className="text-green-600" />;
-  }
-
-  if (status === "suspended" || status === "rejected") {
-    return <UserX size={17} className="text-destructive" />;
-  }
-
-  if (status === "expired") {
-    return <Clock size={17} className="text-muted-foreground" />;
-  }
-
-  return <RefreshCw size={17} className="text-primary" />;
-}
-
 export default async function ProtectedPage() {
-    await connection();
-
+  await connection();
   const supabase = await createClient();
 
   const { data: authData, error: authError } =
@@ -238,7 +187,6 @@ export default async function ProtectedPage() {
     { data: campaignResult, error: campaignError },
     { data: applicationResult, error: applicationError },
     { data: membershipResult, error: membershipError },
-    { data: activityResult, error: activityError },
   ] = await Promise.all([
     supabase.rpc("get_recruitment_campaign_dashboard"),
     supabase.rpc("search_recruitment_applications", {
@@ -246,19 +194,13 @@ export default async function ProtectedPage() {
       p_offset: 0,
     }),
     supabase.rpc("get_membership_dashboard"),
-    supabase.rpc("admin_get_recent_membership_activity", {
-      p_limit: 10,
-    }),
   ]);
 
   const dashboard = campaignResult as DashboardData | null;
   const applicationData = applicationResult as ApplicationsData | null;
   const membershipDashboard =
     membershipResult as MembershipDashboardData | null;
-  const activityData = activityResult as MembershipActivityData | null;
-
   const membershipStats = membershipDashboard?.statistics;
-  const activity = activityData?.activity ?? [];
 
   const hasAdminError = campaignError || !dashboard?.success;
 
@@ -480,113 +422,6 @@ export default async function ProtectedPage() {
         )}
       </section>
 
-      {/* Recent membership activity */}
-      <section className="space-y-4">
-        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <div>
-            <div className="flex items-center gap-2">
-              <Activity size={19} className="text-primary" />
-              <h2 className="text-xl font-semibold">
-                Recent membership activity
-              </h2>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Latest membership changes recorded in the CTGC database.
-            </p>
-          </div>
-          <Link
-            href="/protected/members"
-            className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
-          >
-            Manage members <ArrowUpRight size={15} />
-          </Link>
-        </div>
-
-        {activityError || !activityData?.success ? (
-          <div className="rounded-xl border border-destructive/30 p-5">
-            <div className="flex items-center gap-2">
-              <AlertCircle size={18} className="text-destructive" />
-              <p className="font-medium">Membership activity unavailable</p>
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {activityError?.message ??
-                "Unable to retrieve recent membership activity."}
-            </p>
-          </div>
-        ) : activity.length === 0 ? (
-          <div className="rounded-xl border border-dashed p-8 text-center">
-            <Activity
-              size={30}
-              className="mx-auto text-muted-foreground"
-            />
-            <h3 className="mt-3 font-semibold">No membership activity yet</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              New memberships and status changes will appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-hidden rounded-xl border bg-card">
-            <div className="divide-y">
-              {activity.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div className="mt-1 flex size-9 shrink-0 items-center justify-center rounded-full bg-muted">
-                      <ActivityIcon status={item.new_status} />
-                    </div>
-
-                    <div className="min-w-0">
-                      <Link
-                        href={`/protected/members/${item.member_id}`}
-                        className="font-semibold hover:text-primary hover:underline"
-                      >
-                        {item.member_name}
-                      </Link>
-
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                        {item.membership_number && (
-                          <span>{item.membership_number}</span>
-                        )}
-
-                        {item.old_status && (
-                          <>
-                            <span>·</span>
-                            <span>{statusLabel(item.old_status)}</span>
-                            <ArrowUpRight size={13} />
-                          </>
-                        )}
-
-                        <span className="font-medium text-foreground">
-                          {statusLabel(item.new_status)}
-                        </span>
-                      </div>
-
-                      {item.note && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Note: {item.note}
-                        </p>
-                      )}
-
-                      {item.actor_name && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Recorded by {item.actor_name}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <span className="shrink-0 text-xs text-muted-foreground sm:text-right">
-                    {formatDateTime(item.created_at)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
-
       <section className="space-y-4">
         <div>
           <h2 className="text-xl font-semibold">Quick actions</h2>
@@ -594,7 +429,7 @@ export default async function ProtectedPage() {
             Shortcuts to the main administration areas.
           </p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <QuickAction
             href="/protected/members"
             title="Manage members"
@@ -614,6 +449,16 @@ export default async function ProtectedPage() {
             href="#applications"
             title="Recent applications"
             description="View the latest submissions"
+          />
+          <QuickAction
+            href="/protected/finance"
+            title="Finance"
+            description="Transactions, memberships and financial records"
+          />
+          <QuickAction
+            href="/protected/users"
+            title="User & roles"
+            description="Manage platform roles and access"
           />
         </div>
       </section>

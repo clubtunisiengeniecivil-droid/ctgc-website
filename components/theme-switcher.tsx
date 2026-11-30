@@ -10,16 +10,25 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Laptop, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+
+// There is no external "mounted" store to subscribe to, so the subscribe
+// callback is a no-op (it never needs to notify of changes). This still lets
+// us read a value that differs between server and client render without
+// calling setState from an effect: the server snapshot is `false`, and the
+// client snapshot is `true`, which is exactly what we need to avoid a
+// hydration mismatch while still only rendering the real UI on the client.
+function useIsMounted() {
+  return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+}
 
 const ThemeSwitcher = () => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsMounted();
   const { theme, setTheme } = useTheme();
-
-  // useEffect only runs on the client, so now we can safely show the UI
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (!mounted) {
     return null;

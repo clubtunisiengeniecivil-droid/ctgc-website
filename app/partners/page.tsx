@@ -4,7 +4,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight,
   ArrowUpRight,
   Building2,
   CheckCircle2,
@@ -15,7 +14,6 @@ import {
   Network,
   Presentation,
   Target,
-  Users,
 } from "lucide-react";
 
 import { useLanguage } from "@/components/i18n/language-provider";

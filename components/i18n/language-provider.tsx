@@ -3,9 +3,11 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 
@@ -21,32 +23,60 @@ const LanguageContext = createContext<LanguageContextType | undefined>(
   undefined
 );
 
+const STORAGE_KEY = "ctgc-language";
+
+function isLanguage(value: string | null): value is Language {
+  return value === "fr" || value === "en" || value === "ar";
+}
+
+// Reads the saved language preference as an external store. This lets us
+// pick up the value saved in localStorage on first client render without
+// calling setState from inside an effect, and it keeps SSR-safe by never
+// touching `localStorage` while rendering on the server (getServerSnapshot
+// never runs there).
+function subscribeToStorage(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  return () => window.removeEventListener("storage", onStoreChange);
+}
+
+function getStoredLanguageSnapshot(): Language | null {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  return isLanguage(saved) ? saved : null;
+}
+
+function getServerLanguageSnapshot(): Language | null {
+  return null;
+}
+
+function useStoredLanguagePreference() {
+  return useSyncExternalStore(
+    subscribeToStorage,
+    getStoredLanguageSnapshot,
+    getServerLanguageSnapshot
+  );
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>("fr");
-  const [initialized, setInitialized] = useState(false);
+  const storedLanguage = useStoredLanguagePreference();
+  const [overrideLanguage, setOverrideLanguage] = useState<Language | null>(
+    null
+  );
+
+  const language = overrideLanguage ?? storedLanguage ?? "fr";
 
   useEffect(() => {
-    const saved = localStorage.getItem("ctgc-language");
-
-    if (saved === "fr" || saved === "en" || saved === "ar") {
-      setLanguageState(saved);
-    }
-
-    setInitialized(true);
-  }, []);
-
-  useEffect(() => {
-    if (!initialized) return;
-
     document.documentElement.lang = language;
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
-    document.documentElement.setAttribute("dir", language === "ar" ? "rtl" : "ltr");
-    localStorage.setItem("ctgc-language", language);
-  }, [language, initialized]);
+    document.documentElement.setAttribute(
+      "dir",
+      language === "ar" ? "rtl" : "ltr"
+    );
+    localStorage.setItem(STORAGE_KEY, language);
+  }, [language]);
 
-  function setLanguage(nextLanguage: Language) {
-    setLanguageState(nextLanguage);
-  }
+  const setLanguage = useCallback((nextLanguage: Language) => {
+    setOverrideLanguage(nextLanguage);
+  }, []);
 
   return (
     <LanguageContext.Provider

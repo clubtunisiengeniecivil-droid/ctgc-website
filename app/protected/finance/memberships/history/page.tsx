@@ -80,7 +80,7 @@ export default async function MembershipPaymentHistoryPage({
         <Receipt className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
         <h1 className="text-xl font-bold">Payment History</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          No member was selected. Open this page from a member's payment record.
+          No member was selected. Open this page from a member&apos;s payment record.
         </p>
         <Link
           href="/protected/finance/memberships"
@@ -92,7 +92,12 @@ export default async function MembershipPaymentHistoryPage({
     );
   }
 
-  const { data, error } = await (supabase as any).rpc(
+  const { data, error } = await (supabase as unknown as {
+    rpc: (name: string, args?: Record<string, unknown>) => Promise<{
+      data: unknown;
+      error: { message: string } | null;
+    }>;
+  }).rpc(
     "admin_get_member_payment_history",
     { p_member_id: memberId }
   );

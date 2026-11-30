@@ -99,7 +99,7 @@ export default function ApplicationReview({
           Application Review
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Update the candidate's review status and add internal notes.
+          Update the candidate&apos;s review status and add internal notes.
         </p>
       </div>
 

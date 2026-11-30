@@ -18,12 +18,9 @@ import {
   BriefcaseBusiness,
   Globe2,
   Handshake,
-  Camera,
   Mail,
   BookOpen,
   ChevronRight,
-  ImageIcon,
-  Video,
   Building,
   Send,
 } from "lucide-react";
@@ -31,6 +28,7 @@ import {
 import { useLanguage } from "@/components/i18n/language-provider";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { MobileNavigation } from "@/components/public/mobile-navigation";
+import { FeaturedMedia } from "@/components/public/featured-media";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -984,45 +982,7 @@ export function HomeContent({ authButton }: { authButton: ReactNode }) {
               {extra.galleryIntro}
             </p>
           </div>
-          <div className="mt-12 grid gap-6 md:grid-cols-2">
-            <div className="rounded-2xl border border-slate-200 bg-white p-8">
-              <div className="flex items-center gap-3">
-                <Camera className="text-[#B58A35]" size={25} />
-                <h3 className="font-bold text-[#102849]">
-                  {extra.galleryPhotos}
-                </h3>
-              </div>
-              <div className="mt-6 flex min-h-48 flex-col items-center justify-center rounded-xl bg-[#F8F7F4] p-6 text-center">
-                <ImageIcon className="text-slate-300" size={42} />
-                <p className="mt-4 text-sm text-slate-500">
-                  {extra.galleryEmpty}
-                </p>
-              </div>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-8">
-              <div className="flex items-center gap-3">
-                <Video className="text-[#B58A35]" size={25} />
-                <h3 className="font-bold text-[#102849]">
-                  {extra.galleryVideos}
-                </h3>
-              </div>
-              <div className="mt-6 flex min-h-48 flex-col items-center justify-center rounded-xl bg-[#F8F7F4] p-6 text-center">
-                <Video className="text-slate-300" size={42} />
-                <p className="mt-4 text-sm text-slate-500">
-                  {extra.galleryEmpty}
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="mt-8 text-center">
-            <Link
-              href="/media"
-              className="inline-flex items-center font-bold text-[#102849] transition hover:text-[#B58A35]"
-            >
-              {extra.mediaLink}
-              <ArrowRight className="ms-2" size={17} />
-            </Link>
-          </div>
+          <FeaturedMedia />
         </div>
       </section>
 

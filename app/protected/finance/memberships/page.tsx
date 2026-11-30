@@ -66,7 +66,12 @@ export default async function MembershipPaymentsPage({
     redirect("/login");
   }
 
-  const { data, error } = await (supabase as any).rpc(
+  const { data, error } = await (supabase as unknown as {
+    rpc: (name: string, args?: Record<string, unknown>) => Promise<{
+      data: unknown;
+      error: { message: string } | null;
+    }>;
+  }).rpc(
     "admin_get_membership_payment_overview"
   );
 

@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -37,6 +37,11 @@ export default async function AccountPage() {
           email={user.email ?? ""}
           emailConfirmed={Boolean(user.email_confirmed_at)}
         />
+
+        <Link href="/member" className="flex items-center justify-between rounded-xl border border-[#D6AD55]/50 bg-white p-4 text-sm font-semibold text-[#10233F] shadow-sm hover:border-[#B68D38] hover:bg-amber-50/30">
+          <span>Open my CTGC member portal</span>
+          <span aria-hidden="true">→</span>
+        </Link>
 
         <div className="flex flex-wrap gap-4 text-sm">
           <Link href="/protected" className="font-medium text-[#102849] hover:underline">Administration portal</Link>
