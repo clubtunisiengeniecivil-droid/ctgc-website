@@ -1,10 +1,9 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { MemberPortal } from "@/components/member-portal";
 import { MemberProfileEditor } from "@/components/member-profile-editor";
-import { MemberRenewalPanel } from "@/components/member-renewal-panel";
 
 export const instant = false;
 
@@ -14,15 +13,6 @@ type Member = {
   status: string;
   joined_at: string | null;
   expires_at: string | null;
-};
-
-type RenewalRequest = {
-  id: string;
-  status: "pending" | "approved" | "rejected" | "completed";
-  requested_at: string;
-  reviewed_at: string | null;
-  admin_note: string | null;
-  completed_at: string | null;
 };
 
 type Transaction = {
@@ -113,10 +103,6 @@ export default async function MemberPage() {
 
   const member = memberResponse.data as Member | null;
   const profile = profileResponse.data;
-  const renewalResponse = member
-    ? await (supabase as any).rpc("get_my_membership_renewal_request")
-    : { data: null, error: null };
-  const renewalRequest = (renewalResponse.data ?? null) as RenewalRequest | null;
   const notifications = (notificationResponse.data ?? []) as Notification[];
 
   let transactions: Transaction[] = [];
@@ -197,12 +183,6 @@ export default async function MemberPage() {
           </section>
         ) : (
           <>
-          <MemberRenewalPanel
-            memberStatus={member.status}
-            membershipNumber={member.membership_number}
-            expiresAt={member.expires_at}
-            request={renewalRequest}
-          />
           <MemberPortal
             member={member}
             fullName={profile?.full_name ?? user.user_metadata?.full_name ?? user.email ?? "Membre CTGC"}
