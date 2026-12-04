@@ -1,0 +1,1320 @@
+﻿CTGC NEXT.JS PRERENDER DIAGNOSTIC
+Project: C:\Users\ayoub\Projects\ctgc
+Date: 11/30/2026 21:25:44
+
+================================================================================
+1. APPLICATION DETAILS PAGE
+================================================================================
+1: 
+2: import AccountLink from "../account-link";
+3: import ApplicationReview from "../application-review";
+4: import ApproveApplication from "../approve-application";
+5: import Link from "next/link";
+6: import { notFound, redirect } from "next/navigation";
+7: import { createClient } from "@/lib/supabase/server";
+8: export const instant = false;
+9: type Application = {
+10:   id: string;
+11:   applicant_user_id: string | null;
+12:   full_name: string;
+13:   email: string;
+14:   phone: string | null;
+15:   institution: string | null;
+16:   study_level: string | null;
+17:   specialization: string | null;
+18:   motivation: string | null;
+19:   experience: string | null;
+20:   linkedin_url: string | null;
+21:   cv_path: string | null;
+22:   status: string;
+23:   reviewer_notes: string | null;
+24:   submitted_at: string;
+25:   reviewed_at: string | null;
+26:   privacy_consent: boolean;
+27: };
+28: 
+29: type Profile = {
+30:   id: string;
+31:   full_name: string | null;
+32:   phone: string | null;
+33:   avatar_url: string | null;
+34:   locale: string | null;
+35: };
+36: 
+37: type Campaign = {
+38:   id: string;
+39:   name_fr: string;
+40:   name_en: string;
+41:   status: string;
+42:   start_date: string | null;
+43:   end_date: string | null;
+44: };
+45: 
+46: type Department = {
+47:   id: string;
+48:   name_fr: string;
+49:   name_en: string;
+50:   slug: string;
+51: };
+52: 
+53: type HistoryItem = {
+54:   id: string;
+55:   old_status: string | null;
+56:   new_status: string;
+57:   note: string | null;
+58:   created_at: string;
+59: };
+60: 
+61: type DetailsResponse = {
+62:   success: boolean;
+63:   application: Application;
+64:   applicant_profile: Profile | null;
+65:   campaign: Campaign | null;
+66:   department: Department | null;
+67:   history: HistoryItem[];
+68:   message?: string;
+69: };
+70: 
+71: function formatDate(value: string | null) {
+72:   if (!value) return "—";
+73: 
+74:   return new Date(value).toLocaleString("en-GB", {
+75:     day: "2-digit",
+76:     month: "long",
+77:     year: "numeric",
+78:     hour: "2-digit",
+79:     minute: "2-digit",
+80:   });
+81: }
+82: 
+83: function statusLabel(status: string) {
+84:   return status.replaceAll("_", " ").replace(/\b\w/g, (letter) =>
+85:     letter.toUpperCase()
+86:   );
+87: }
+88: 
+89: function statusStyle(status: string) {
+90:   switch (status) {
+91:     case "accepted":
+92:       return "bg-green-100 text-green-800";
+93:     case "rejected":
+94:       return "bg-red-100 text-red-800";
+95:     case "interview":
+96:       return "bg-purple-100 text-purple-800";
+97:     case "under_review":
+98:       return "bg-blue-100 text-blue-800";
+99:     case "waitlisted":
+100:       return "bg-yellow-100 text-yellow-800";
+101:     default:
+102:       return "bg-gray-100 text-gray-700";
+103:   }
+104: }
+105: 
+106: function Detail({
+107:   label,
+108:   value,
+109: }: {
+110:   label: string;
+111:   value: string | null;
+112: }) {
+113:   return (
+114:     <div>
+115:       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+116:         {label}
+117:       </p>
+118:       <p className="mt-1 break-words text-sm font-medium">
+119:         {value || "Not provided"}
+120:       </p>
+121:     </div>
+122:   );
+123: }
+124: 
+125: export default async function ApplicationDetailsPage({
+126:   params,
+127: }: {
+128:   params: Promise<{ id: string }>;
+129: }) {
+130:   const { id } = await params;
+131: 
+132:   const supabase = await createClient();
+133: 
+134:   const { data: claims } = await supabase.auth.getClaims();
+135: 
+136:   if (!claims?.claims) {
+137:     redirect("/auth/login");
+138:   }
+139: 
+140:   const { data, error } = await supabase.rpc(
+141:     "get_recruitment_application_details",
+142:     {
+143:       p_application_id: id,
+144:     }
+145:   );
+146: 
+147:   if (error) {
+148:     return (
+149:       <div className="space-y-4">
+150:         <Link
+151:           href="/protected/applications"
+152:           className="text-sm text-primary hover:underline"
+153:         >
+154:           ← Back to applications
+155:         </Link>
+156: 
+157:         <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+158:           Unable to retrieve application details: {error.message}
+159:         </div>
+160:       </div>
+161:     );
+162:   }
+163: 
+164:   const result = data as unknown as DetailsResponse;
+165: 
+166:   if (!result?.success || !result.application) {
+167:     notFound();
+168:   }
+169: 
+170:   const application = result.application;
+171:   const profile = result.applicant_profile;
+172:   const campaign = result.campaign;
+173:   const department = result.department;
+174:   const history = result.history ?? [];
+175: 
+176:   let cvUrl: string | null = null;
+177:   let cvError: string | null = null;
+178: 
+179:   if (application.cv_path) {
+180:     const { data: signedUrlData, error: signedUrlError } =
+181:       await supabase.storage
+182:         .from("application-cvs")
+183:         .createSignedUrl(application.cv_path, 60 * 5);
+184: 
+185:     if (signedUrlError) {
+186:       cvError = signedUrlError.message;
+187:     } else {
+188:       cvUrl = signedUrlData.signedUrl;
+189:     }
+190:   }
+191: 
+192:   return (
+193:     <div className="space-y-8">
+194:       <div className="space-y-3">
+195:         <Link
+196:           href="/protected/applications"
+197:           className="text-sm font-medium text-primary hover:underline"
+198:         >
+199:           ← Back to applications
+200:         </Link>
+201: 
+202:         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+203:           <div>
+204:             <p className="text-sm text-muted-foreground">
+205:               Recruitment application
+206:             </p>
+207:             <h1 className="mt-1 text-3xl font-bold tracking-tight">
+208:               {application.full_name}
+209:             </h1>
+210:             <p className="mt-1 text-sm text-muted-foreground">
+211:               Application ID: {application.id}
+212:             </p>
+213:           </div>
+214: 
+215:           <span
+216:             className={`inline-flex w-fit rounded-full px-3 py-1.5 text-sm font-medium ${statusStyle(
+217:               application.status
+218:             )}`}
+219:           >
+220:             {statusLabel(application.status)}
+221:           </span>
+222:         </div>
+223:       </div>
+224: 
+225:       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+226:         <div className="rounded-xl border bg-card p-4">
+227:           <p className="text-sm text-muted-foreground">Submitted</p>
+228:           <p className="mt-2 font-semibold">
+229:             {formatDate(application.submitted_at)}
+230:           </p>
+231:         </div>
+232: 
+233:         <div className="rounded-xl border bg-card p-4">
+234:           <p className="text-sm text-muted-foreground">Campaign</p>
+235:           <p className="mt-2 font-semibold">
+236:             {campaign?.name_en || campaign?.name_fr || "—"}
+237:           </p>
+238:         </div>
+239: 
+240:         <div className="rounded-xl border bg-card p-4">
+241:           <p className="text-sm text-muted-foreground">Department</p>
+242:           <p className="mt-2 font-semibold">
+243:             {department?.name_en || department?.name_fr || "—"}
+244:           </p>
+245:         </div>
+246: 
+247:         <div className="rounded-xl border bg-card p-4">
+248:           <p className="text-sm text-muted-foreground">Last reviewed</p>
+249:           <p className="mt-2 font-semibold">
+250:             {formatDate(application.reviewed_at)}
+251:           </p>
+252:         </div>
+253:       </div>
+254: 
+255:       <div className="grid gap-6 lg:grid-cols-3">
+256:         <div className="space-y-6 lg:col-span-2">
+257:           <section className="rounded-xl border bg-card p-6">
+258:             <h2 className="mb-5 text-lg font-semibold">
+259:               Personal information
+260:             </h2>
+261: 
+262:             <div className="grid gap-5 sm:grid-cols-2">
+263:               <Detail label="Full name" value={application.full_name} />
+264:               <Detail label="Email" value={application.email} />
+265:               <Detail label="Phone" value={application.phone} />
+266:               <Detail label="LinkedIn" value={application.linkedin_url} />
+267: 
+268:               <Detail
+269:                 label="Registered account"
+270:                 value={
+271:                   application.applicant_user_id
+272:                     ? "Linked to a CTGC account"
+273:                     : "No linked account"
+274:                 }
+275:               />
+276: 
+277:               <Detail
+278:                 label="Account profile name"
+279:                 value={profile?.full_name ?? null}
+280:               />
+281:             </div>
+282:           </section>
+283: 
+284:           <section className="rounded-xl border bg-card p-6">
+285:             <h2 className="mb-5 text-lg font-semibold">
+286:               Academic background
+287:             </h2>
+288: 
+289:             <div className="grid gap-5 sm:grid-cols-2">
+290:               <Detail
+291:                 label="Institution"
+292:                 value={application.institution}
+293:               />
+294:               <Detail
+295:                 label="Study level"
+296:                 value={application.study_level}
+297:               />
+298:               <Detail
+299:                 label="Specialization"
+300:                 value={application.specialization}
+301:               />
+302:             </div>
+303:           </section>
+304: 
+305:           <section className="rounded-xl border bg-card p-6">
+306:             <h2 className="mb-4 text-lg font-semibold">
+307:               Motivation
+308:             </h2>
+309: 
+310:             <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground">
+311:               {application.motivation || "No motivation provided."}
+312:             </p>
+313:           </section>
+314: 
+315:           <section className="rounded-xl border bg-card p-6">
+316:             <h2 className="mb-4 text-lg font-semibold">
+317:               Previous experience
+318:             </h2>
+319: 
+320:             <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground">
+321:               {application.experience || "No experience provided."}
+322:             </p>
+323:           </section>
+324:         </div>
+325: 
+326:         <div className="space-y-6">
+327:           <AccountLink
+328:             applicationId={application.id}
+329:             isLinked={Boolean(application.applicant_user_id)}
+330:           />
+331: 
+332:           <ApproveApplication
+333:             applicationId={application.id}
+334:             applicantUserId={application.applicant_user_id}
+335:             currentStatus={application.status}
+336:             currentReviewerNotes={application.reviewer_notes}
+337:           />
+338: 
+339:           <section className="rounded-xl border bg-card p-6">
+340:             <h2 className="mb-4 text-lg font-semibold">
+341:               Candidate CV
+342:             </h2>
+343: 
+344:             {!application.cv_path ? (
+345:               <p className="text-sm text-muted-foreground">
+346:                 No CV was uploaded.
+347:               </p>
+348:             ) : cvUrl ? (
+349:               <a
+350:                 href={cvUrl}
+351:                 target="_blank"
+352:                 rel="noopener noreferrer"
+353:                 className="inline-flex rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+354:               >
+355:                 Open CV
+356:               </a>
+357:             ) : (
+358:               <p className="text-sm text-red-600">
+359:                 Unable to generate a secure CV link: {cvError}
+360:               </p>
+361:             )}
+362: 
+363:             <p className="mt-3 text-xs text-muted-foreground">
+364:               CV access links expire after five minutes.
+365:             </p>
+366:           </section>
+367: 
+368:           <section className="rounded-xl border bg-card p-6">
+369:             <h2 className="mb-4 text-lg font-semibold">
+370:               Recruitment information
+371:             </h2>
+372: 
+373:             <div className="space-y-4">
+374:               <Detail
+375:                 label="Campaign"
+376:                 value={campaign?.name_en || campaign?.name_fr || null}
+377:               />
+378:               <Detail
+379:                 label="Campaign status"
+380:                 value={campaign?.status ?? null}
+381:               />
+382:               <Detail
+383:                 label="Department"
+384:                 value={department?.name_en || department?.name_fr || null}
+385:               />
+386:               <Detail
+387:                 label="Privacy consent"
+388:                 value={application.privacy_consent ? "Granted" : "Not granted"}
+389:               />
+390:             </div>
+391:           </section>
+392: 
+393:           <ApplicationReview
+394:             applicationId={application.id}
+395:             currentStatus={application.status}
+396:             currentReviewerNotes={application.reviewer_notes}
+397:           />
+398:         </div>
+399:       </div>
+400: 
+401:       <section className="rounded-xl border bg-card p-6">
+402:         <h2 className="mb-5 text-lg font-semibold">
+403:           Application history
+404:         </h2>
+405: 
+406:         {history.length === 0 ? (
+407:           <p className="text-sm text-muted-foreground">
+408:             No status history available.
+409:           </p>
+410:         ) : (
+411:           <div className="space-y-5">
+412:             {history.map((item) => (
+413:               <div
+414:                 key={item.id}
+415:                 className="border-l-2 border-primary/30 pl-4"
+416:               >
+417:                 <p className="font-medium">
+418:                   {item.old_status
+419:                     ? `${statusLabel(item.old_status)} → `
+420:                     : ""}
+421:                   {statusLabel(item.new_status)}
+422:                 </p>
+423: 
+424:                 <p className="mt-1 text-xs text-muted-foreground">
+425:                   {formatDate(item.created_at)}
+426:                 </p>
+427: 
+428:                 {item.note && (
+429:                   <p className="mt-2 text-sm text-muted-foreground">
+430:                     {item.note}
+431:                   </p>
+432:                 )}
+433:               </div>
+434:             ))}
+435:           </div>
+436:         )}
+437:       </section>
+438:     </div>
+439:   );
+440: }
+
+================================================================================
+2. DATE AND TIME USAGE THROUGHOUT SOURCE
+================================================================================
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\community-drops\page.tsx
+340: 
+341: function formatDate(value: string | null, language: Language) {
+342:   if (!value) return "—";
+343:   const parsed = new Date(value);
+344:   if (Number.isNaN(parsed.getTime())) return "—";
+345:   return new Intl.DateTimeFormat(
+346:     language === "ar" ? "ar-TN" : language === "en" ? "en-GB" : "fr-TN",
+347:     { dateStyle: "medium", timeStyle: "short" },
+348:   ).format(parsed);
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\community-drops\community-drops-client.tsx
+132: 
+133: function formatDate(value: string | null) {
+134:   if (!value) return "—";
+135:   const date = new Date(value);
+136:   if (Number.isNaN(date.getTime())) return "—";
+137:   return new Intl.DateTimeFormat("en-GB", {
+138:     dateStyle: "medium",
+139:     timeStyle: "short",
+140:   }).format(date);
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\community-drops\community-drops-client.tsx
+142: 
+143: function dateInput(value: string | null) {
+144:   if (!value) return "";
+145:   const date = new Date(value);
+146:   if (Number.isNaN(date.getTime())) return "";
+147:   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+148:   return local.toISOString().slice(0, 10);
+149: }
+150: 
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\community-drops\community-drops-client.tsx
+144:   if (!value) return "";
+145:   const date = new Date(value);
+146:   if (Number.isNaN(date.getTime())) return "";
+147:   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+148:   return local.toISOString().slice(0, 10);
+149: }
+150: 
+151: function csvCell(value: unknown) {
+152:   return `"${String(value ?? "").replaceAll('"', '""')}"`;
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\community-drops\community-drops-client.tsx
+378:         p_paid_order_target: Number(values.get("paid_order_target")),
+379:         p_member_priority_hours: Number(values.get("priority_hours")),
+380:         p_preorder_deadline: deadline
+381:           ? new Date(`${deadline}T23:59:59`).toISOString()
+382:           : null,
+383:         p_publish: values.get("publish") === "on",
+384:       }),
+385:       "Campaign created."
+386:     );
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\community-drops\community-drops-client.tsx
+410:         p_paid_order_target: Number(values.get("paid_order_target")),
+411:         p_member_priority_hours: Number(values.get("priority_hours")),
+412:         p_preorder_deadline: deadline
+413:           ? new Date(`${deadline}T23:59:59`).toISOString()
+414:           : null,
+415:       }),
+416:       "Campaign updated."
+417:     );
+418:   }
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\finance\memberships\actions.ts
+8: function addOneYear(dateString: string): string {
+9:   const [year, month, day] = dateString.split("-").map(Number);
+10:   const targetYear = year + 1;
+11:   const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+12:   const targetDay = Math.min(day, lastDay);
+13: 
+14:   return `${targetYear}-${String(month).padStart(2, "0")}-${String(
+15:     targetDay
+16:   ).padStart(2, "0")}`;
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\finance\memberships\actions.ts
+40:   const validDate = (value: string) =>
+41:     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+42:     !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+43:     new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+44: 
+45:   if (
+46:     !memberId ||
+47:     amount !== 30 ||
+48:     !validDate(periodStart) ||
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\finance\memberships\page.tsx
+46: 
+47: function date(value: string | null) {
+48:   if (!value) return "—";
+49:   return new Date(value + "T00:00:00").toLocaleDateString("fr-TN");
+50: }
+51: 
+52: export default async function MembershipPaymentsPage({
+53:   searchParams,
+54: }: {
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\finance\memberships\page.tsx
+76:   const paidCount = members.filter((member) => member.paid).length;
+77:   const unpaidCount = members.length - paidCount;
+78: 
+79:   const today = new Date().toISOString().slice(0, 10);
+80:   const nextYear = new Date(
+81:     new Date(today).setFullYear(new Date(today).getFullYear() + 1)
+82:   )
+83:     .toISOString()
+84:     .slice(0, 10);
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\finance\memberships\page.tsx
+77:   const unpaidCount = members.length - paidCount;
+78: 
+79:   const today = new Date().toISOString().slice(0, 10);
+80:   const nextYear = new Date(
+81:     new Date(today).setFullYear(new Date(today).getFullYear() + 1)
+82:   )
+83:     .toISOString()
+84:     .slice(0, 10);
+85: 
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\finance\memberships\page.tsx
+78: 
+79:   const today = new Date().toISOString().slice(0, 10);
+80:   const nextYear = new Date(
+81:     new Date(today).setFullYear(new Date(today).getFullYear() + 1)
+82:   )
+83:     .toISOString()
+84:     .slice(0, 10);
+85: 
+86:   return (
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\app\protected\finance\memberships\history\page.tsx
+40: 
+41: function formatDate(value: string | null) {
+42:   if (!value) return "—";
+43:   return new Date(value + "T00:00:00").toLocaleDateString("fr-TN");
+44: }
+45: 
+46: function formatAmount(amount: number, currency: string) {
+47:   return (
+48:     new Intl.NumberFormat("fr-TN", {
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\components\notification-bell-client.tsx
+133:                         {notification.message}
+134:                       </p>
+135:                       <p className="mt-2 text-[11px] text-muted-foreground">
+136:                         {new Date(notification.created_at).toLocaleString()}
+137:                       </p>
+138: 
+139:                       {notification.href && (
+140:                         <Link
+141:                           href={notification.href}
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\components\media\media-workspace.tsx
+133: 
+134:  async function update(item:MediaItem, patch:Record<string,unknown>){
+135:   setBusy(true);setError("");
+136:   const {error:updateError}=await supabase.from("media_items").update({...patch,updated_at:new Date().toISOString()}).eq("id",item.id);
+137:   if(updateError)setError(updateError.message);else await load();
+138:   setBusy(false);
+139:  }
+140:  async function remove(item:MediaItem){
+141:   setBusy(true);setError("");
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\components\media\media-workspace.tsx
+199:      <h3 className="font-extrabold text-[#10233f]">{language==="en"?(item.title_en||item.title_fr):item.title_fr}</h3>
+200:      <p className="line-clamp-2 text-sm text-slate-500">{language==="en"?(item.description_en||item.description_fr):item.description_fr}</p>
+201:      {mode==="admin"&&<div className="space-y-3 border-t pt-3">
+202:       {item.status==="pending"&&<div className="flex gap-2"><button disabled={busy} onClick={()=>update(item,{status:"approved",approved_by:uid,approved_at:new Date().toISOString()})} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white"><Check size={14}/>{t.approve}</button><button disabled={busy} onClick={()=>update(item,{status:"rejected",is_public:false,is_featured:false})} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-red-700 px-3 py-2 text-xs font-bold text-white"><X size={14}/>{t.reject}</button></div>}
+203:       {item.status==="approved"&&<>
+204:        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={item.is_public} disabled={busy} onChange={e=>update(item,{is_public:e.target.checked,is_featured:e.target.checked?item.is_featured:false})}/>{t.public}</label>
+205:        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={item.is_featured} disabled={busy||!item.is_public} onChange={e=>update(item,{is_featured:e.target.checked})}/><Star size={15} className="text-[#b68d38]"/>{t.featured}</label>
+206:        <label className="block text-sm">{t.category}<select value={item.category||"community"} disabled={busy} onChange={e=>update(item,{category:e.target.value})} className="mt-1 w-full rounded-lg border px-3 py-2">{categories.map(c=><option key={c} value={c}>{t[c as keyof typeof t]||c}</option>)}</select></label>
+207:       </>}
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\ctgc-community-drops\app\community-drops\page.tsx
+34: function money(value: number) { return `${Number(value).toFixed(3)} TND`; }
+35: function date(value: string | null, language: string) {
+36:   if (!value) return "—";
+37:   return new Intl.DateTimeFormat(language === "ar" ? "ar-TN" : language === "en" ? "en-GB" : "fr-TN", { dateStyle: "medium" }).format(new Date(value));
+38: }
+39: 
+40: export default function CommunityDropsPage() {
+41:   const { language, direction } = useLanguage();
+42:   const t = copy[language];
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\ctgc-community-drops\app\protected\community-drops\page.tsx
+38:       p_title_fr:String(f.get("title_fr")),p_title_en:String(f.get("title_en")),p_description_fr:String(f.get("description_fr")||""),p_description_en:String(f.get("description_en")||""),
+39:       p_image_url:String(f.get("image_url")||""),p_price_tnd:Number(f.get("price_tnd")),p_interest_target:Number(f.get("interest_target")),
+40:       p_paid_order_target:Number(f.get("paid_order_target")),p_member_priority_hours:Number(f.get("priority_hours")),
+41:       p_preorder_deadline:deadline?new Date(`${deadline}T23:59:59`).toISOString():null,p_publish:f.get("publish")==="on",
+42:     }));if(ok)form.reset();}
+43: 
+44:   async function status(id:string,status:string){await run(`status-${id}`,()=>supabase.rpc("admin_set_drop_campaign_status",{p_campaign_id:id,p_status:status}));}
+45:   async function verify(id:string,paid:boolean){await run(`order-${id}`,()=>supabase.rpc("admin_verify_drop_payment",{p_preorder_id:id,p_paid:paid,p_payment_reference:paymentReferences[id]??null,p_payment_note:null}));}
+46:   async function review(id:string,status:string){await run(`idea-${id}`,()=>supabase.rpc("admin_review_drop_suggestion",{p_suggestion_id:id,p_status:status,p_admin_note:null}));}
+
+FILE: C:\Users\ayoub\Projects\ctgc\.ctgc-backups\eslint-repair-20261130-211706\ctgc-community-drops\app\protected\community-drops\page.tsx
+73:         </form>
+74:       </section>
+75:       <div className="flex flex-wrap gap-2 border-b pb-3">{([{id:"campaigns",label:`Campaigns (${campaigns.length})`},{id:"orders",label:`Preorders (${orders.length})`},{id:"ideas",label:`Suggestions (${suggestions.length})`}] as const).map(item=><button key={item.id} onClick={()=>setTab(item.id)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab===item.id?"bg-primary text-primary-foreground":"border hover:bg-muted"}`}>{item.label}</button>)}</div>
+76:       {tab==="campaigns"&&<section className="grid gap-4 xl:grid-cols-2">{campaigns.length===0?<div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No campaigns created.</div>:campaigns.map(c=><article key={c.id} className="rounded-xl border bg-card p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{c.title_fr}</h3><p className="text-xs text-muted-foreground">{c.title_en}</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold">{workflow[c.status]??c.status}</span></div><div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4"><div><p className="text-xs text-muted-foreground">Price</p><p className="font-semibold">{Number(c.price_tnd).toFixed(3)} TND</p></div><div><p className="text-xs text-muted-foreground">Interest</p><p className="font-semibold">{c.interest_count}/{c.interest_target}</p></div><div><p className="text-xs text-muted-foreground">Paid / MOQ</p><p className="font-semibold">{c.paid_quantity}/{c.paid_order_target}</p></div><div><p className="text-xs text-muted-foreground">Pending units</p><p className="font-semibold">{c.pending_quantity}</p></div></div><details className="mt-4 rounded-lg border p-3"><summary className="cursor-pointer text-sm font-semibold">Edit product & campaign settings</summary><form onSubmit={async(event)=>{event.preventDefault();const f=new FormData(event.currentTarget);const deadline=String(f.get("deadline")||"");await run(`edit-${c.id}`,()=>supabase.rpc("admin_update_drop_campaign",{p_campaign_id:c.id,p_title_fr:String(f.get("title_fr")),p_title_en:String(f.get("title_en")),p_description_fr:String(f.get("description_fr")||""),p_description_en:String(f.get("description_en")||""),p_image_url:String(f.get("image_url")||""),p_price_tnd:Number(f.get("price_tnd")),p_interest_target:Number(f.get("interest_target")),p_paid_order_target:Number(f.get("paid_order_target")),p_member_priority_hours:Number(f.get("priority_hours")),p_preorder_deadline:deadline?new Date(`${deadline}T23:59:59`).toISOString():null}));}} className="mt-3 grid gap-3 sm:grid-cols-2"><input name="title_fr" required defaultValue={c.title_fr} placeholder="French title" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="title_en" required defaultValue={c.title_en} placeholder="English title" className="rounded-lg border bg-background px-3 py-2 text-sm"/><textarea name="description_fr" defaultValue={c.description_fr??""} placeholder="French description" className="rounded-lg border bg-background px-3 py-2 text-sm"/><textarea name="description_en" defaultValue={c.description_en??""} placeholder="English description" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="image_url" type="url" defaultValue={c.image_url??""} placeholder="Image URL" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="price_tnd" type="number" min="0" step="0.001" required defaultValue={c.price_tnd} placeholder="Price TND" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="interest_target" type="number" min="1" required defaultValue={c.interest_target} placeholder="Interest target" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="paid_order_target" type="number" min={c.paid_quantity} required defaultValue={c.paid_order_target} placeholder="Paid quantity target" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="priority_hours" type="number" min="0" max="720" required defaultValue={c.member_priority_hours} placeholder="Member priority hours" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="deadline" type="date" defaultValue={c.preorder_deadline?new Date(c.preorder_deadline).toISOString().slice(0,10):""} className="rounded-lg border bg-background px-3 py-2 text-sm"/><button className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Save campaign</button></form></details><div className="mt-4 flex flex-wrap gap-2">{c.status==="preorder_open"&&<span className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Public preorders available</span>}{c.status==="draft"&&<button onClick={()=>void status(c.id,"collecting_interest")} disabled={busy===`status-${c.id}`} className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">Launch interest</button>}{c.status==="preorder_open"&&c.paid_quantity>=c.paid_order_target&&<button onClick={()=>void status(c.id,"in_production")} className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">Start production</button>}{c.status==="order_confirmed"&&<button onClick={()=>void status(c.id,"in_production")} className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">Start production</button>}{c.status==="in_production"&&<button onClick={()=>void status(c.id,"ready_for_delivery")} className="rounded-lg border px-3 py-2 text-xs font-semibold">Ready for delivery</button>}{c.status==="ready_for_delivery"&&<button onClick={()=>void status(c.id,"completed")} className="rounded-lg border px-3 py-2 text-xs font-semibold">Mark completed</button>}{["draft","collecting_interest"].includes(c.status)&&<button onClick={()=>void status(c.id,"expired")} className="rounded-lg border border-destructive/30 px-3 py-2 text-xs text-destructive">Close campaign</button>}</div></article>)}</section>}
+77:       {tab==="orders"&&<section className="space-y-3">{orders.length===0?<div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No preorders received.</div>:orders.map(o=><article key={o.id} className="flex flex-col justify-between gap-4 rounded-xl border bg-card p-4 sm:flex-row sm:items-center"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{o.product_title}</h3><span className="rounded-full bg-muted px-2 py-1 text-[11px] font-semibold">{o.status}</span></div><p className="mt-1 text-sm">{o.full_name} · {o.email}</p><p className="mt-1 text-xs text-muted-foreground">Qty {o.quantity} · {(o.quantity*Number(o.unit_price_tnd)).toFixed(3)} TND · {o.payment_reference??"No payment reference"}</p>{o.payment_note&&<p className="mt-1 text-xs text-muted-foreground">{o.payment_note}</p>}</div>{o.status==="pending_payment"&&<div className="flex shrink-0 flex-wrap gap-2"><input value={paymentReferences[o.id]??""} onChange={event=>setPaymentReferences(current=>({...current,[o.id]:event.target.value}))} placeholder="Payment reference (optional)" className="min-w-0 rounded-lg border bg-background px-2 py-2 text-xs"/><button onClick={()=>void verify(o.id,true)} disabled={busy===`order-${o.id}`} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white"><Check size={14}/> Verify paid</button><button onClick={()=>void verify(o.id,false)} className="rounded-lg border px-3 py-2 text-xs font-semibold">Cancel</button></div>}</article>)}</section>}
+78:       {tab==="ideas"&&<section className="space-y-3">{suggestions.length===0?<div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No community suggestions.</div>:suggestions.map(s=><article key={s.id} className="rounded-xl border bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{s.title}</h3><p className="mt-1 text-xs text-muted-foreground">{s.suggested_by} · {s.email}</p></div><span className="rounded-full bg-muted px-2 py-1 text-xs">{s.status}</span></div>{s.description&&<p className="mt-3 text-sm text-muted-foreground">{s.description}</p>}{s.status!=="accepted"&&s.status!=="declined"&&<div className="mt-4 flex gap-2"><button onClick={()=>void review(s.id,"accepted")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white">Accept idea</button><button onClick={()=>void review(s.id,"reviewing")} className="rounded-lg border px-3 py-2 text-xs font-semibold">Under review</button><button onClick={()=>void review(s.id,"declined")} className="rounded-lg border px-3 py-2 text-xs font-semibold text-destructive">Decline</button></div>}</article>)}</section>}
+79:     </>}
+80:   </div>;
+81: }
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\career\page.tsx
+386:   const [goalTitle, setGoalTitle] = useState("");
+387: 
+388:   useEffect(() => {
+389:     setApplicationDate(new Date().toISOString().slice(0, 10));
+390: 
+391:     try {
+392:       const stored = localStorage.getItem(STORAGE_KEY);
+393:       if (stored) {
+394:         const parsed = JSON.parse(stored) as Partial<WorkspaceData>;
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\community-drops\page.tsx
+342: 
+343: function formatDate(value: string | null, language: Language) {
+344:   if (!value) return "—";
+345:   const parsed = new Date(value);
+346:   if (Number.isNaN(parsed.getTime())) return "—";
+347:   return new Intl.DateTimeFormat(
+348:     language === "ar" ? "ar-TN" : language === "en" ? "en-GB" : "fr-TN",
+349:     { dateStyle: "medium", timeStyle: "short" },
+350:   ).format(parsed);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\donations\campaign-list.tsx
+33:   return new Intl.DateTimeFormat(
+34:     language === "ar" ? "ar-TN" : language === "fr" ? "fr-TN" : "en-GB",
+35:     { day: "numeric", month: "short", year: "numeric" }
+36:   ).format(new Date(`${value}T12:00:00`));
+37: }
+38: 
+39: export function DonationCampaignList({
+40:   campaigns,
+41:   unavailable = false,
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\page.tsx
+211:       timeStyle: "short",
+212:       timeZone: "Africa/Tunis",
+213:     },
+214:   ).format(new Date(value));
+215: }
+216: 
+217: export default function EventsPage() {
+218:   const { language } = useLanguage();
+219:   const lang = language === "en" || language === "ar" ? language : "fr";
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\page.tsx
+230:   const [now, setNow] = useState<number | null>(null);
+231: 
+232:   useEffect(() => {
+233:     setNow(Date.now());
+234:   }, []);
+235: 
+236:   const load = useCallback(async (background = false) => {
+237:     if (background) {
+238:       setRefreshing(true);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\page.tsx
+294:   const upcoming =
+295:     now === null
+296:       ? events
+297:       : events.filter((event) => new Date(event.end_date).getTime() >= now);
+298: 
+299:   const past =
+300:     now === null
+301:       ? []
+302:       : events
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\page.tsx
+300:     now === null
+301:       ? []
+302:       : events
+303:           .filter((event) => new Date(event.end_date).getTime() < now)
+304:           .reverse();
+305: 
+306:   function title(event: EventRecord) {
+307:     return lang === "fr"
+308:       ? event.title_fr
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\page.tsx
+338:       now !== null &&
+339:       event.status === "published" &&
+340:       (!event.registration_open_at ||
+341:         new Date(event.registration_open_at).getTime() <= now) &&
+342:       (!event.registration_close_at ||
+343:         new Date(event.registration_close_at).getTime() >= now) &&
+344:       new Date(event.end_date).getTime() >= now
+345:     );
+346:   }
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\page.tsx
+340:       (!event.registration_open_at ||
+341:         new Date(event.registration_open_at).getTime() <= now) &&
+342:       (!event.registration_close_at ||
+343:         new Date(event.registration_close_at).getTime() >= now) &&
+344:       new Date(event.end_date).getTime() >= now
+345:     );
+346:   }
+347: 
+348:   function EventCard({ event }: { event: EventRecord }) {
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\page.tsx
+341:         new Date(event.registration_open_at).getTime() <= now) &&
+342:       (!event.registration_close_at ||
+343:         new Date(event.registration_close_at).getTime() >= now) &&
+344:       new Date(event.end_date).getTime() >= now
+345:     );
+346:   }
+347: 
+348:   function EventCard({ event }: { event: EventRecord }) {
+349:     const stats = availability[event.id];
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\[slug]\page.tsx
+188:       timeStyle: "short",
+189:       timeZone: "Africa/Tunis",
+190:     },
+191:   ).format(new Date(value));
+192: }
+193: 
+194: function EventDetailContent() {
+195:   const params = useParams<{ slug: string }>();
+196:   const slug = params.slug;
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\[slug]\page.tsx
+212:   const [now, setNow] = useState<number | null>(null);
+213: 
+214:   useEffect(() => {
+215:     setNow(Date.now());
+216:   }, []);
+217: 
+218:   const load = useCallback(async (background = false) => {
+219:     if (background) {
+220:       setRefreshing(true);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\[slug]\page.tsx
+272:     event !== null &&
+273:     event.status === "published" &&
+274:     (!event.registration_open_at ||
+275:       new Date(event.registration_open_at).getTime() <= now) &&
+276:     (!event.registration_close_at ||
+277:       new Date(event.registration_close_at).getTime() >= now) &&
+278:     new Date(event.end_date).getTime() >= now;
+279: 
+280:   async function submitRegistration(e: FormEvent<HTMLFormElement>) {
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\[slug]\page.tsx
+274:     (!event.registration_open_at ||
+275:       new Date(event.registration_open_at).getTime() <= now) &&
+276:     (!event.registration_close_at ||
+277:       new Date(event.registration_close_at).getTime() >= now) &&
+278:     new Date(event.end_date).getTime() >= now;
+279: 
+280:   async function submitRegistration(e: FormEvent<HTMLFormElement>) {
+281:     e.preventDefault();
+282: 
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\[slug]\page.tsx
+275:       new Date(event.registration_open_at).getTime() <= now) &&
+276:     (!event.registration_close_at ||
+277:       new Date(event.registration_close_at).getTime() >= now) &&
+278:     new Date(event.end_date).getTime() >= now;
+279: 
+280:   async function submitRegistration(e: FormEvent<HTMLFormElement>) {
+281:     e.preventDefault();
+282: 
+283:     if (!event || !registrationOpen || submitting) return;
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\page.tsx
+93:     day: "2-digit",
+94:     month: "short",
+95:     year: "numeric",
+96:   }).format(new Date(value));
+97: }
+98: 
+99: function formatMonth(value: string) {
+100:   const [year, month] = value.split("-");
+101:   const date = new Date(Number(year), Number(month) - 1, 1);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\page.tsx
+98: 
+99: function formatMonth(value: string) {
+100:   const [year, month] = value.split("-");
+101:   const date = new Date(Number(year), Number(month) - 1, 1);
+102: 
+103:   return new Intl.DateTimeFormat("fr-TN", {
+104:     month: "short",
+105:     year: "2-digit",
+106:   }).format(date);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\applications\page.tsx
+74: function formatDate(value: string) {
+75:   if (!value) return "—";
+76: 
+77:   const date = new Date(value);
+78:   if (Number.isNaN(date.getTime())) return "—";
+79: 
+80:   return date.toLocaleDateString("en-GB", {
+81:     day: "2-digit",
+82:     month: "short",
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\applications\[id]\page.tsx
+71: function formatDate(value: string | null) {
+72:   if (!value) return "—";
+73: 
+74:   return new Date(value).toLocaleString("en-GB", {
+75:     day: "2-digit",
+76:     month: "long",
+77:     year: "numeric",
+78:     hour: "2-digit",
+79:     minute: "2-digit",
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\community-drops\community-drops-client.tsx
+136: 
+137: function formatDate(value: string | null) {
+138:   if (!value) return "—";
+139:   const date = new Date(value);
+140:   if (Number.isNaN(date.getTime())) return "—";
+141:   return new Intl.DateTimeFormat("en-GB", {
+142:     dateStyle: "medium",
+143:     timeStyle: "short",
+144:   }).format(date);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\community-drops\community-drops-client.tsx
+146: 
+147: function dateInput(value: string | null) {
+148:   if (!value) return "";
+149:   const date = new Date(value);
+150:   if (Number.isNaN(date.getTime())) return "";
+151:   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+152:   return local.toISOString().slice(0, 10);
+153: }
+154: 
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\community-drops\community-drops-client.tsx
+148:   if (!value) return "";
+149:   const date = new Date(value);
+150:   if (Number.isNaN(date.getTime())) return "";
+151:   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+152:   return local.toISOString().slice(0, 10);
+153: }
+154: 
+155: function csvCell(value: unknown) {
+156:   return `"${String(value ?? "").replaceAll('"', '""')}"`;
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\community-drops\community-drops-client.tsx
+382:         p_paid_order_target: Number(values.get("paid_order_target")),
+383:         p_member_priority_hours: Number(values.get("priority_hours")),
+384:         p_preorder_deadline: deadline
+385:           ? new Date(`${deadline}T23:59:59`).toISOString()
+386:           : null,
+387:         p_publish: values.get("publish") === "on",
+388:       }),
+389:       "Campaign created."
+390:     );
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\community-drops\community-drops-client.tsx
+414:         p_paid_order_target: Number(values.get("paid_order_target")),
+415:         p_member_priority_hours: Number(values.get("priority_hours")),
+416:         p_preorder_deadline: deadline
+417:           ? new Date(`${deadline}T23:59:59`).toISOString()
+418:           : null,
+419:       }),
+420:       "Campaign updated."
+421:     );
+422:   }
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\events\events-admin-client.tsx
+96: 
+97: function toLocalInput(value: string | null) {
+98:   if (!value) return "";
+99:   const date = new Date(value);
+100:   const offset = date.getTimezoneOffset();
+101:   return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
+102: }
+103: 
+104: function toIso(value: string) {
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\events\events-admin-client.tsx
+98:   if (!value) return "";
+99:   const date = new Date(value);
+100:   const offset = date.getTimezoneOffset();
+101:   return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
+102: }
+103: 
+104: function toIso(value: string) {
+105:   return value ? new Date(value).toISOString() : null;
+106: }
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\events\events-admin-client.tsx
+102: }
+103: 
+104: function toIso(value: string) {
+105:   return value ? new Date(value).toISOString() : null;
+106: }
+107: 
+108: function makeSlug(value: string) {
+109:   return value
+110:     .normalize("NFD")
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\events\events-admin-client.tsx
+121:     dateStyle: "medium",
+122:     timeStyle: "short",
+123:     timeZone: "Africa/Tunis",
+124:   }).format(new Date(value));
+125: }
+126: 
+127: function statusClass(status: string) {
+128:   switch (status) {
+129:     case "confirmed":
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\events\events-admin-client.tsx
+191:   const noShow = registrations.filter((r) => r.attendance_status === "no_show");
+192: 
+193:   const publishedCount = events.filter((e) => e.status === "published").length;
+194:   const upcomingCount = events.filter((e) => new Date(e.end_date).getTime() >= Date.now()).length;
+195: 
+196:   const visibleRegistrations = registrations.filter((r) =>
+197:     selectedEvent === "all" || r.event_id === selectedEvent
+198:   );
+199: 
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\events\events-admin-client.tsx
+245:       return;
+246:     }
+247: 
+248:     const start = new Date(form.start_date);
+249:     const end = new Date(form.end_date);
+250: 
+251:     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+252:       setError("The event end date must be after its start date.");
+253:       return;
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\events\events-admin-client.tsx
+246:     }
+247: 
+248:     const start = new Date(form.start_date);
+249:     const end = new Date(form.end_date);
+250: 
+251:     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+252:       setError("The event end date must be after its start date.");
+253:       return;
+254:     }
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\events\events-admin-client.tsx
+288:       registration_open_at: toIso(form.registration_open_at),
+289:       registration_close_at: toIso(form.registration_close_at),
+290:       status: form.status,
+291:       updated_at: new Date().toISOString(),
+292:     };
+293: 
+294:     const result = editingId
+295:       ? await supabase.from("events").update(payload).eq("id", editingId)
+296:       : await supabase.from("events").insert(payload);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\page.tsx
+64: function formatDate(value: string) {
+65:   return new Intl.DateTimeFormat("en-GB", {
+66:     dateStyle: "medium",
+67:   }).format(new Date(`${value}T00:00:00`));
+68: }
+69: 
+70: function StatCard({
+71:   title,
+72:   amount,
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\audit\page.tsx
+20:   return new Intl.DateTimeFormat("en-GB", {
+21:     dateStyle: "medium",
+22:     timeStyle: "short",
+23:   }).format(new Date(value));
+24: }
+25: 
+26: function formatData(data: Record<string, unknown> | null) {
+27:   if (!data) return "No previous data";
+28: 
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\donations\page.tsx
+114:     (donationData?.donations ?? []) as Donation[]
+115:   ).sort(
+116:     (a, b) =>
+117:       new Date(b.transaction_date).getTime() -
+118:       new Date(a.transaction_date).getTime()
+119:   );
+120: 
+121:   const campaigns = (
+122:     Array.isArray(campaignData) ? campaignData : []
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\donations\page.tsx
+115:   ).sort(
+116:     (a, b) =>
+117:       new Date(b.transaction_date).getTime() -
+118:       new Date(a.transaction_date).getTime()
+119:   );
+120: 
+121:   const campaigns = (
+122:     Array.isArray(campaignData) ? campaignData : []
+123:   ) as Campaign[];
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\actions.ts
+8: function addOneYear(dateString: string): string {
+9:   const [year, month, day] = dateString.split("-").map(Number);
+10:   const targetYear = year + 1;
+11:   const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+12:   const targetDay = Math.min(day, lastDay);
+13: 
+14:   return `${targetYear}-${String(month).padStart(2, "0")}-${String(
+15:     targetDay
+16:   ).padStart(2, "0")}`;
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\actions.ts
+40:   const validDate = (value: string) =>
+41:     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+42:     !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+43:     new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+44: 
+45:   if (
+46:     !memberId ||
+47:     amount !== 30 ||
+48:     !validDate(periodStart) ||
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\page.tsx
+46: 
+47: function date(value: string | null) {
+48:   if (!value) return "—";
+49:   return new Date(value + "T00:00:00").toLocaleDateString("fr-TN");
+50: }
+51: 
+52: export default async function MembershipPaymentsPage({
+53:   searchParams,
+54: }: {
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\page.tsx
+81:   const paidCount = members.filter((member) => member.paid).length;
+82:   const unpaidCount = members.length - paidCount;
+83: 
+84:   const today = new Date().toISOString().slice(0, 10);
+85:   const nextYear = new Date(
+86:     new Date(today).setFullYear(new Date(today).getFullYear() + 1)
+87:   )
+88:     .toISOString()
+89:     .slice(0, 10);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\page.tsx
+82:   const unpaidCount = members.length - paidCount;
+83: 
+84:   const today = new Date().toISOString().slice(0, 10);
+85:   const nextYear = new Date(
+86:     new Date(today).setFullYear(new Date(today).getFullYear() + 1)
+87:   )
+88:     .toISOString()
+89:     .slice(0, 10);
+90: 
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\page.tsx
+83: 
+84:   const today = new Date().toISOString().slice(0, 10);
+85:   const nextYear = new Date(
+86:     new Date(today).setFullYear(new Date(today).getFullYear() + 1)
+87:   )
+88:     .toISOString()
+89:     .slice(0, 10);
+90: 
+91:   return (
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\payment-form.tsx
+19: };
+20: 
+21: function addDays(value: string, days: number) {
+22:   const date = new Date(`${value}T00:00:00Z`);
+23:   date.setUTCDate(date.getUTCDate() + days);
+24:   return date.toISOString().slice(0, 10);
+25: }
+26: 
+27: function addOneYear(value: string) {
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\payment-form.tsx
+25: }
+26: 
+27: function addOneYear(value: string) {
+28:   const date = new Date(`${value}T00:00:00Z`);
+29:   const month = date.getUTCMonth();
+30:   const day = date.getUTCDate();
+31: 
+32:   date.setUTCDate(1);
+33:   date.setUTCFullYear(date.getUTCFullYear() + 1);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\payment-form.tsx
+32:   date.setUTCDate(1);
+33:   date.setUTCFullYear(date.getUTCFullYear() + 1);
+34: 
+35:   const lastDay = new Date(
+36:     Date.UTC(date.getUTCFullYear(), month + 1, 0)
+37:   ).getUTCDate();
+38: 
+39:   date.setUTCDate(Math.min(day, lastDay));
+40: 
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\finance\memberships\history\page.tsx
+40: 
+41: function formatDate(value: string | null) {
+42:   if (!value) return "—";
+43:   return new Date(value + "T00:00:00").toLocaleDateString("fr-TN");
+44: }
+45: 
+46: function formatAmount(amount: number, currency: string) {
+47:   return (
+48:     new Intl.NumberFormat("fr-TN", {
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\members\page.backup.tsx
+63:     month: "short",
+64:     year: "numeric",
+65:     timeZone: "UTC",
+66:   }).format(new Date(value));
+67: }
+68: 
+69: function buildPageUrl(
+70:   page: number,
+71:   search: string,
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\members\page.tsx
+77: 
+78: function formatDate(value: string | null) {
+79:   if (!value) return "—";
+80:   const date = new Date(value);
+81:   if (Number.isNaN(date.getTime())) return "—";
+82: 
+83:   return new Intl.DateTimeFormat("fr-TN", {
+84:     day: "2-digit",
+85:     month: "short",
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\members\[id]\page.tsx
+56: function formatDate(value: string | null) {
+57:   if (!value) return "—";
+58: 
+59:   const date = new Date(value);
+60: 
+61:   if (Number.isNaN(date.getTime())) return "—";
+62: 
+63:   return new Intl.DateTimeFormat("fr-TN", {
+64:     day: "2-digit",
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\notifications\page.tsx
+77:                   {notification.message}
+78:                 </p>
+79:                 <p className="mt-2 text-xs text-muted-foreground">
+80:                   {new Date(notification.created_at).toLocaleString()}
+81:                 </p>
+82: 
+83:                 {notification.href && (
+84:                   <Link
+85:                     href={notification.href}
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\users\role-management.tsx
+40:   return new Intl.DateTimeFormat("en-GB", {
+41:     dateStyle: "medium",
+42:     timeStyle: "short",
+43:   }).format(new Date(value));
+44: }
+45: 
+46: export default function RoleManagement({
+47:   initialDirectory,
+48:   initialHistory,
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\recruitment\page.tsx
+46:     async function loadRecruitmentData() {
+47:       setLoading(true);
+48: 
+49:       const today = new Date().toISOString().split("T")[0];
+50: 
+51:       const [campaignResult, departmentResult] = await Promise.all([
+52:         supabase
+53:           .from("recruitment_campaigns")
+54:           .select(
+
+FILE: C:\Users\ayoub\Projects\ctgc\components\member-portal.tsx
+34: 
+35: function dateLabel(value: string | null, locale: string) {
+36:   if (!value) return "—";
+37:   const date = new Date(value);
+38:   return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", year: "numeric" }).format(date);
+39: }
+40: 
+41: 
+42: export function MemberPortal(props: Props) {
+
+FILE: C:\Users\ayoub\Projects\ctgc\components\notification-bell-client.tsx
+133:                         {notification.message}
+134:                       </p>
+135:                       <p className="mt-2 text-[11px] text-muted-foreground">
+136:                         {new Date(notification.created_at).toLocaleString()}
+137:                       </p>
+138: 
+139:                       {notification.href && (
+140:                         <Link
+141:                           href={notification.href}
+
+FILE: C:\Users\ayoub\Projects\ctgc\components\media\media-workspace.tsx
+133: 
+134:  async function update(item:MediaItem, patch:Record<string,unknown>){
+135:   setBusy(true);setError("");
+136:   const {error:updateError}=await supabase.from("media_items").update({...patch,updated_at:new Date().toISOString()}).eq("id",item.id);
+137:   if(updateError)setError(updateError.message);else await load();
+138:   setBusy(false);
+139:  }
+140:  async function remove(item:MediaItem){
+141:   setBusy(true);setError("");
+
+FILE: C:\Users\ayoub\Projects\ctgc\components\media\media-workspace.tsx
+199:      <h3 className="font-extrabold text-[#10233f]">{language==="en"?(item.title_en||item.title_fr):item.title_fr}</h3>
+200:      <p className="line-clamp-2 text-sm text-slate-500">{language==="en"?(item.description_en||item.description_fr):item.description_fr}</p>
+201:      {mode==="admin"&&<div className="space-y-3 border-t pt-3">
+202:       {item.status==="pending"&&<div className="flex gap-2"><button disabled={busy} onClick={()=>update(item,{status:"approved",approved_by:uid,approved_at:new Date().toISOString()})} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white"><Check size={14}/>{t.approve}</button><button disabled={busy} onClick={()=>update(item,{status:"rejected",is_public:false,is_featured:false})} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-red-700 px-3 py-2 text-xs font-bold text-white"><X size={14}/>{t.reject}</button></div>}
+203:       {item.status==="approved"&&<>
+204:        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={item.is_public} disabled={busy} onChange={e=>update(item,{is_public:e.target.checked,is_featured:e.target.checked?item.is_featured:false})}/>{t.public}</label>
+205:        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={item.is_featured} disabled={busy||!item.is_public} onChange={e=>update(item,{is_featured:e.target.checked})}/><Star size={15} className="text-[#b68d38]"/>{t.featured}</label>
+206:        <label className="block text-sm">{t.category}<select value={item.category||"community"} disabled={busy} onChange={e=>update(item,{category:e.target.value})} className="mt-1 w-full rounded-lg border px-3 py-2">{categories.map(c=><option key={c} value={c}>{t[c as keyof typeof t]||c}</option>)}</select></label>
+207:       </>}
+
+FILE: C:\Users\ayoub\Projects\ctgc\ctgc-community-drops\app\community-drops\page.tsx
+36: function money(value: number) { return `${Number(value).toFixed(3)} TND`; }
+37: function date(value: string | null, language: string) {
+38:   if (!value) return "—";
+39:   return new Intl.DateTimeFormat(language === "ar" ? "ar-TN" : language === "en" ? "en-GB" : "fr-TN", { dateStyle: "medium" }).format(new Date(value));
+40: }
+41: 
+42: export default function CommunityDropsPage() {
+43:   const { language, direction } = useLanguage();
+44:   const t = copy[language];
+
+FILE: C:\Users\ayoub\Projects\ctgc\ctgc-community-drops\app\protected\community-drops\page.tsx
+39:       p_title_fr:String(f.get("title_fr")),p_title_en:String(f.get("title_en")),p_description_fr:String(f.get("description_fr")||""),p_description_en:String(f.get("description_en")||""),
+40:       p_image_url:String(f.get("image_url")||""),p_price_tnd:Number(f.get("price_tnd")),p_interest_target:Number(f.get("interest_target")),
+41:       p_paid_order_target:Number(f.get("paid_order_target")),p_member_priority_hours:Number(f.get("priority_hours")),
+42:       p_preorder_deadline:deadline?new Date(`${deadline}T23:59:59`).toISOString():null,p_publish:f.get("publish")==="on",
+43:     }));if(ok)form.reset();}
+44: 
+45:   async function status(id:string,status:string){await run(`status-${id}`,()=>supabase.rpc("admin_set_drop_campaign_status",{p_campaign_id:id,p_status:status}));}
+46:   async function verify(id:string,paid:boolean){await run(`order-${id}`,()=>supabase.rpc("admin_verify_drop_payment",{p_preorder_id:id,p_paid:paid,p_payment_reference:paymentReferences[id]??null,p_payment_note:null}));}
+47:   async function review(id:string,status:string){await run(`idea-${id}`,()=>supabase.rpc("admin_review_drop_suggestion",{p_suggestion_id:id,p_status:status,p_admin_note:null}));}
+
+FILE: C:\Users\ayoub\Projects\ctgc\ctgc-community-drops\app\protected\community-drops\page.tsx
+73:         </form>
+74:       </section>
+75:       <div className="flex flex-wrap gap-2 border-b pb-3">{([{id:"campaigns",label:`Campaigns (${campaigns.length})`},{id:"orders",label:`Preorders (${orders.length})`},{id:"ideas",label:`Suggestions (${suggestions.length})`}] as const).map(item=><button key={item.id} onClick={()=>setTab(item.id)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab===item.id?"bg-primary text-primary-foreground":"border hover:bg-muted"}`}>{item.label}</button>)}</div>
+76:       {tab==="campaigns"&&<section className="grid gap-4 xl:grid-cols-2">{campaigns.length===0?<div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No campaigns created.</div>:campaigns.map(c=><article key={c.id} className="rounded-xl border bg-card p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{c.title_fr}</h3><p className="text-xs text-muted-foreground">{c.title_en}</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold">{workflow[c.status]??c.status}</span></div><div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4"><div><p className="text-xs text-muted-foreground">Price</p><p className="font-semibold">{Number(c.price_tnd).toFixed(3)} TND</p></div><div><p className="text-xs text-muted-foreground">Interest</p><p className="font-semibold">{c.interest_count}/{c.interest_target}</p></div><div><p className="text-xs text-muted-foreground">Paid / MOQ</p><p className="font-semibold">{c.paid_quantity}/{c.paid_order_target}</p></div><div><p className="text-xs text-muted-foreground">Pending units</p><p className="font-semibold">{c.pending_quantity}</p></div></div><details className="mt-4 rounded-lg border p-3"><summary className="cursor-pointer text-sm font-semibold">Edit product & campaign settings</summary><form onSubmit={async(event)=>{event.preventDefault();const f=new FormData(event.currentTarget);const deadline=String(f.get("deadline")||"");await run(`edit-${c.id}`,()=>supabase.rpc("admin_update_drop_campaign",{p_campaign_id:c.id,p_title_fr:String(f.get("title_fr")),p_title_en:String(f.get("title_en")),p_description_fr:String(f.get("description_fr")||""),p_description_en:String(f.get("description_en")||""),p_image_url:String(f.get("image_url")||""),p_price_tnd:Number(f.get("price_tnd")),p_interest_target:Number(f.get("interest_target")),p_paid_order_target:Number(f.get("paid_order_target")),p_member_priority_hours:Number(f.get("priority_hours")),p_preorder_deadline:deadline?new Date(`${deadline}T23:59:59`).toISOString():null}));}} className="mt-3 grid gap-3 sm:grid-cols-2"><input name="title_fr" required defaultValue={c.title_fr} placeholder="French title" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="title_en" required defaultValue={c.title_en} placeholder="English title" className="rounded-lg border bg-background px-3 py-2 text-sm"/><textarea name="description_fr" defaultValue={c.description_fr??""} placeholder="French description" className="rounded-lg border bg-background px-3 py-2 text-sm"/><textarea name="description_en" defaultValue={c.description_en??""} placeholder="English description" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="image_url" type="url" defaultValue={c.image_url??""} placeholder="Image URL" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="price_tnd" type="number" min="0" step="0.001" required defaultValue={c.price_tnd} placeholder="Price TND" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="interest_target" type="number" min="1" required defaultValue={c.interest_target} placeholder="Interest target" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="paid_order_target" type="number" min={c.paid_quantity} required defaultValue={c.paid_order_target} placeholder="Paid quantity target" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="priority_hours" type="number" min="0" max="720" required defaultValue={c.member_priority_hours} placeholder="Member priority hours" className="rounded-lg border bg-background px-3 py-2 text-sm"/><input name="deadline" type="date" defaultValue={c.preorder_deadline?new Date(c.preorder_deadline).toISOString().slice(0,10):""} className="rounded-lg border bg-background px-3 py-2 text-sm"/><button className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Save campaign</button></form></details><div className="mt-4 flex flex-wrap gap-2">{c.status==="preorder_open"&&<span className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Public preorders available</span>}{c.status==="draft"&&<button onClick={()=>void status(c.id,"collecting_interest")} disabled={busy===`status-${c.id}`} className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">Launch interest</button>}{c.status==="preorder_open"&&c.paid_quantity>=c.paid_order_target&&<button onClick={()=>void status(c.id,"in_production")} className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">Start production</button>}{c.status==="order_confirmed"&&<button onClick={()=>void status(c.id,"in_production")} className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">Start production</button>}{c.status==="in_production"&&<button onClick={()=>void status(c.id,"ready_for_delivery")} className="rounded-lg border px-3 py-2 text-xs font-semibold">Ready for delivery</button>}{c.status==="ready_for_delivery"&&<button onClick={()=>void status(c.id,"completed")} className="rounded-lg border px-3 py-2 text-xs font-semibold">Mark completed</button>}{["draft","collecting_interest"].includes(c.status)&&<button onClick={()=>void status(c.id,"expired")} className="rounded-lg border border-destructive/30 px-3 py-2 text-xs text-destructive">Close campaign</button>}</div></article>)}</section>}
+77:       {tab==="orders"&&<section className="space-y-3">{orders.length===0?<div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No preorders received.</div>:orders.map(o=><article key={o.id} className="flex flex-col justify-between gap-4 rounded-xl border bg-card p-4 sm:flex-row sm:items-center"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{o.product_title}</h3><span className="rounded-full bg-muted px-2 py-1 text-[11px] font-semibold">{o.status}</span></div><p className="mt-1 text-sm">{o.full_name} · {o.email}</p><p className="mt-1 text-xs text-muted-foreground">Qty {o.quantity} · {(o.quantity*Number(o.unit_price_tnd)).toFixed(3)} TND · {o.payment_reference??"No payment reference"}</p>{o.payment_note&&<p className="mt-1 text-xs text-muted-foreground">{o.payment_note}</p>}</div>{o.status==="pending_payment"&&<div className="flex shrink-0 flex-wrap gap-2"><input value={paymentReferences[o.id]??""} onChange={event=>setPaymentReferences(current=>({...current,[o.id]:event.target.value}))} placeholder="Payment reference (optional)" className="min-w-0 rounded-lg border bg-background px-2 py-2 text-xs"/><button onClick={()=>void verify(o.id,true)} disabled={busy===`order-${o.id}`} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white"><Check size={14}/> Verify paid</button><button onClick={()=>void verify(o.id,false)} className="rounded-lg border px-3 py-2 text-xs font-semibold">Cancel</button></div>}</article>)}</section>}
+78:       {tab==="ideas"&&<section className="space-y-3">{suggestions.length===0?<div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No community suggestions.</div>:suggestions.map(s=><article key={s.id} className="rounded-xl border bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{s.title}</h3><p className="mt-1 text-xs text-muted-foreground">{s.suggested_by} · {s.email}</p></div><span className="rounded-full bg-muted px-2 py-1 text-xs">{s.status}</span></div>{s.description&&<p className="mt-3 text-sm text-muted-foreground">{s.description}</p>}{s.status!=="accepted"&&s.status!=="declined"&&<div className="mt-4 flex gap-2"><button onClick={()=>void review(s.id,"accepted")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white">Accept idea</button><button onClick={()=>void review(s.id,"reviewing")} className="rounded-lg border px-3 py-2 text-xs font-semibold">Under review</button><button onClick={()=>void review(s.id,"declined")} className="rounded-lg border px-3 py-2 text-xs font-semibold text-destructive">Decline</button></div>}</article>)}</section>}
+79:     </>}
+80:   </div>;
+81: }
+
+FILE: C:\Users\ayoub\Projects\ctgc\donations\campaign-list.tsx
+33:   return new Intl.DateTimeFormat(
+34:     language === "ar" ? "ar-TN" : language === "fr" ? "fr-TN" : "en-GB",
+35:     { day: "numeric", month: "short", year: "numeric" }
+36:   ).format(new Date(`${value}T12:00:00`));
+37: }
+38: 
+39: export function DonationCampaignList({
+40:   campaigns,
+41:   unavailable = false,

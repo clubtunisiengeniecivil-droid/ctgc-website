@@ -1,0 +1,87 @@
+﻿CTGC - Date.now() Diagnostic
+Project: C:\Users\ayoub\Projects\ctgc
+
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\[slug]\page.tsx
+207:   const [submitting, setSubmitting] = useState(false);
+208:   const [message, setMessage] = useState("");
+209:   const [success, setSuccess] = useState(false);
+210:   const [waitlisted, setWaitlisted] = useState(false);
+211:   const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
+212:   const [now, setNow] = useState<number | null>(null);
+213: 
+214:   useEffect(() => {
+215:     setNow(Date.now());
+216:   }, []);
+217: 
+218:   const load = useCallback(async (background = false) => {
+219:     if (background) {
+220:       setRefreshing(true);
+221:     } else {
+222:       setLoading(true);
+223:     }
+224: 
+225:     try {
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\events\page.tsx
+225:   const [categories, setCategories] = useState<Category[]>([]);
+226:   const [availability, setAvailability] = useState<Record<string, Availability>>({});
+227:   const [loading, setLoading] = useState(true);
+228:   const [loadError, setLoadError] = useState(false);
+229:   const [refreshing, setRefreshing] = useState(false);
+230:   const [now, setNow] = useState<number | null>(null);
+231: 
+232:   useEffect(() => {
+233:     setNow(Date.now());
+234:   }, []);
+235: 
+236:   const load = useCallback(async (background = false) => {
+237:     if (background) {
+238:       setRefreshing(true);
+239:     } else {
+240:       setLoading(true);
+241:     }
+242: 
+243:     setLoadError(false);
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\applications\[id]\page.tsx
+117:       </p>
+118:       <p className="mt-1 break-words text-sm font-medium">
+119:         {value || "Not provided"}
+120:       </p>
+121:     </div>
+122:   );
+123: }
+124: 
+125: export default async function ApplicationDetailsPage({
+126:   params,
+127: }: {
+128:   params: Promise<{ id: string }>;
+129: }) {
+130:   const { id } = await params;
+131: 
+132:   const supabase = await createClient();
+133: 
+134:   const { data: claims } = await supabase.auth.getClaims();
+135: 
+
+FILE: C:\Users\ayoub\Projects\ctgc\app\protected\events\events-admin-client.tsx
+186: 
+187:   const confirmed = registrations.filter((r) => r.registration_status === "confirmed");
+188:   const waitlisted = registrations.filter((r) => r.registration_status === "waitlisted");
+189:   const pending = registrations.filter((r) => r.registration_status === "pending");
+190:   const checkedIn = registrations.filter((r) => r.attendance_status === "checked_in");
+191:   const noShow = registrations.filter((r) => r.attendance_status === "no_show");
+192: 
+193:   const publishedCount = events.filter((e) => e.status === "published").length;
+194:   const upcomingCount = events.filter((e) => new Date(e.end_date).getTime() >= Date.now()).length;
+195: 
+196:   const visibleRegistrations = registrations.filter((r) =>
+197:     selectedEvent === "all" || r.event_id === selectedEvent
+198:   );
+199: 
+200:   function updateForm<K extends keyof EventForm>(key: K, value: EventForm[K]) {
+201:     setForm((current) => ({ ...current, [key]: value }));
+202:   }
+203: 
+204:   function openCreate() {

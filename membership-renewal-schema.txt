@@ -1,0 +1,139 @@
+﻿
+  supabase-schema.sql:4790:
+  supabase-schema.sql:4791:
+  supabase-schema.sql:4792:ALTER FUNCTION "public"."notify_membership_payment"() OWNER TO "postgres";
+  supabase-schema.sql:4793:
+  supabase-schema.sql:4794:
+> supabase-schema.sql:4795:CREATE OR REPLACE FUNCTION "public"."notify_membership_renewal"() RETURNS "trigger"
+  supabase-schema.sql:4796:    LANGUAGE "plpgsql" SECURITY DEFINER
+  supabase-schema.sql:4797:    SET "search_path" TO ''
+  supabase-schema.sql:4798:    AS $$
+  supabase-schema.sql:4799:BEGIN
+  supabase-schema.sql:4800:  IF NEW.user_id IS NULL
+  supabase-schema.sql:4801:     OR NEW.expires_at IS NULL
+  supabase-schema.sql:4802:     OR OLD.expires_at IS NOT DISTINCT FROM NEW.expires_at THEN
+  supabase-schema.sql:4803:    RETURN NEW;
+  supabase-schema.sql:4804:  END IF;
+  supabase-schema.sql:4805:
+  supabase-schema.sql:4806:  IF EXISTS (
+  supabase-schema.sql:4807:    SELECT 1
+  supabase-schema.sql:4828:  RETURN NEW;
+  supabase-schema.sql:4829:END;
+  supabase-schema.sql:4830:$$;
+  supabase-schema.sql:4831:
+  supabase-schema.sql:4832:
+> supabase-schema.sql:4833:ALTER FUNCTION "public"."notify_membership_renewal"() OWNER TO "postgres";
+  supabase-schema.sql:4834:
+  supabase-schema.sql:4835:
+  supabase-schema.sql:4836:CREATE OR REPLACE FUNCTION "public"."prepare_financial_donation_metadata"() RETURNS "trigger"
+  supabase-schema.sql:4837:    LANGUAGE "plpgsql"
+  supabase-schema.sql:4838:    SET "search_path" TO ''
+  supabase-schema.sql:4839:    AS $$
+  supabase-schema.sql:4840:BEGIN
+  supabase-schema.sql:4841:  IF NEW.transaction_type = 'donation' THEN
+  supabase-schema.sql:4842:    IF NEW.verification_status = 'not_applicable' THEN
+  supabase-schema.sql:4843:      NEW.verification_status := 'pending';
+  supabase-schema.sql:4844:    END IF;
+  supabase-schema.sql:4845:
+  supabase-schema.sql:5125:
+  supabase-schema.sql:5126:
+  supabase-schema.sql:5127:ALTER FUNCTION "public"."record_task_history"() OWNER TO "postgres";
+  supabase-schema.sql:5128:
+  supabase-schema.sql:5129:
+> supabase-schema.sql:5130:CREATE OR REPLACE FUNCTION "public"."renew_membership"("p_member_id" "uuid") RETURNS TABLE("member_id" "uuid", 
+"membership_number" "text", "status" "text", "expires_at" "date")
+  supabase-schema.sql:5131:    LANGUAGE "plpgsql" SECURITY DEFINER
+  supabase-schema.sql:5132:    SET "search_path" TO ''
+  supabase-schema.sql:5133:    AS $$
+  supabase-schema.sql:5134:DECLARE
+  supabase-schema.sql:5135:    v_old_status TEXT;
+  supabase-schema.sql:5136:    v_old_expiry DATE;
+  supabase-schema.sql:5137:    v_membership_number TEXT;
+  supabase-schema.sql:5138:    v_new_expiry DATE;
+  supabase-schema.sql:5139:BEGIN
+  supabase-schema.sql:5140:    -- Require an authenticated administrator.
+  supabase-schema.sql:5141:    IF auth.uid() IS NULL OR NOT public.is_admin() THEN
+  supabase-schema.sql:5142:        RAISE EXCEPTION 'Unauthorized: administrator access required';
+  supabase-schema.sql:5217:
+  supabase-schema.sql:5218:END;
+  supabase-schema.sql:5219:$$;
+  supabase-schema.sql:5220:
+  supabase-schema.sql:5221:
+> supabase-schema.sql:5222:ALTER FUNCTION "public"."renew_membership"("p_member_id" "uuid") OWNER TO "postgres";
+  supabase-schema.sql:5223:
+  supabase-schema.sql:5224:
+  supabase-schema.sql:5225:CREATE OR REPLACE FUNCTION "public"."revoke_event_certificate"("p_certificate_id" "uuid") RETURNS "jsonb"
+  supabase-schema.sql:5226:    LANGUAGE "plpgsql"
+  supabase-schema.sql:5227:    SET "search_path" TO 'public', 'pg_temp'
+  supabase-schema.sql:5228:    AS $$
+  supabase-schema.sql:5229:DECLARE
+  supabase-schema.sql:5230:    v_status TEXT;
+  supabase-schema.sql:5231:BEGIN
+  supabase-schema.sql:5232:    IF auth.uid() IS NULL OR NOT public.is_event_admin() THEN
+  supabase-schema.sql:5233:        RAISE EXCEPTION 'Event administrator access required';
+  supabase-schema.sql:5234:    END IF;
+  supabase-schema.sql:8596:
+  supabase-schema.sql:8597:CREATE OR REPLACE TRIGGER "trigger_membership_payment_notification" AFTER INSERT ON "public"."financial_transactions" 
+FOR EACH ROW WHEN ((("new"."transaction_type" = 'membership_fee'::"text") AND ("new"."direction" = 'income'::"text") AND ("new"."member_id" IS NOT 
+NULL))) EXECUTE FUNCTION "public"."notify_membership_payment"();
+  supabase-schema.sql:8598:
+  supabase-schema.sql:8599:
+  supabase-schema.sql:8600:
+> supabase-schema.sql:8601:CREATE OR REPLACE TRIGGER "trigger_membership_renewal_notification" AFTER UPDATE OF "expires_at" ON "public"."members" 
+FOR EACH ROW EXECUTE FUNCTION "public"."notify_membership_renewal"();
+  supabase-schema.sql:8602:
+  supabase-schema.sql:8603:
+  supabase-schema.sql:8604:
+  supabase-schema.sql:8605:CREATE OR REPLACE TRIGGER "trigger_notify_admins_new_application" AFTER INSERT ON "public"."applications" FOR EACH ROW 
+EXECUTE FUNCTION "public"."notify_admins_new_application"();
+  supabase-schema.sql:8606:
+  supabase-schema.sql:8607:
+  supabase-schema.sql:8608:
+  supabase-schema.sql:8609:CREATE OR REPLACE TRIGGER "trigger_notify_applicant_on_application_decision" AFTER UPDATE OF "status" ON 
+"public"."applications" FOR EACH ROW WHEN (("old"."status" IS DISTINCT FROM "new"."status")) EXECUTE FUNCTION 
+"public"."notify_applicant_on_application_decision"();
+  supabase-schema.sql:8610:
+  supabase-schema.sql:8611:
+  supabase-schema.sql:8612:
+  supabase-schema.sql:8613:ALTER TABLE ONLY "public"."academy_certificates"
+  supabase-schema.sql:9948:
+  supabase-schema.sql:9949:REVOKE ALL ON FUNCTION "public"."notify_membership_payment"() FROM PUBLIC;
+  supabase-schema.sql:9950:
+  supabase-schema.sql:9951:
+  supabase-schema.sql:9952:
+> supabase-schema.sql:9953:REVOKE ALL ON FUNCTION "public"."notify_membership_renewal"() FROM PUBLIC;
+  supabase-schema.sql:9954:
+  supabase-schema.sql:9955:
+  supabase-schema.sql:9956:
+  supabase-schema.sql:9957:REVOKE ALL ON FUNCTION "public"."public_get_donation_summary"() FROM PUBLIC;
+  supabase-schema.sql:9958:GRANT ALL ON FUNCTION "public"."public_get_donation_summary"() TO "anon";
+  supabase-schema.sql:9959:GRANT ALL ON FUNCTION "public"."public_get_donation_summary"() TO "authenticated";
+  supabase-schema.sql:9960:
+  supabase-schema.sql:9961:
+  supabase-schema.sql:9962:
+  supabase-schema.sql:9963:REVOKE ALL ON FUNCTION "public"."public_list_donation_campaigns"() FROM PUBLIC;
+  supabase-schema.sql:9964:GRANT ALL ON FUNCTION "public"."public_list_donation_campaigns"() TO "anon";
+  supabase-schema.sql:9965:GRANT ALL ON FUNCTION "public"."public_list_donation_campaigns"() TO "authenticated";
+  supabase-schema.sql:9972:
+  supabase-schema.sql:9973:REVOKE ALL ON FUNCTION "public"."record_task_history"() FROM PUBLIC;
+  supabase-schema.sql:9974:
+  supabase-schema.sql:9975:
+  supabase-schema.sql:9976:
+> supabase-schema.sql:9977:REVOKE ALL ON FUNCTION "public"."renew_membership"("p_member_id" "uuid") FROM PUBLIC;
+> supabase-schema.sql:9978:GRANT ALL ON FUNCTION "public"."renew_membership"("p_member_id" "uuid") TO "authenticated";
+  supabase-schema.sql:9979:
+  supabase-schema.sql:9980:
+  supabase-schema.sql:9981:
+  supabase-schema.sql:9982:REVOKE ALL ON FUNCTION "public"."revoke_event_certificate"("p_certificate_id" "uuid") FROM PUBLIC;
+  supabase-schema.sql:9983:GRANT ALL ON FUNCTION "public"."revoke_event_certificate"("p_certificate_id" "uuid") TO "authenticated";
+  supabase-schema.sql:9984:
+  supabase-schema.sql:9985:
+  supabase-schema.sql:9986:
+  supabase-schema.sql:9987:REVOKE ALL ON FUNCTION "public"."schedule_interview"("p_application_id" "uuid", "p_scheduled_at" timestamp with time 
+zone, "p_location" "text", "p_meeting_url" "text", "p_interviewer_id" "uuid") FROM PUBLIC;
+  supabase-schema.sql:9988:GRANT ALL ON FUNCTION "public"."schedule_interview"("p_application_id" "uuid", "p_scheduled_at" timestamp with time 
+zone, "p_location" "text", "p_meeting_url" "text", "p_interviewer_id" "uuid") TO "authenticated";
+  supabase-schema.sql:9989:
+  supabase-schema.sql:9990:
+
+

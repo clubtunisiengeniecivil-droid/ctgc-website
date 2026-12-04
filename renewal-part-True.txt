@@ -1,0 +1,10 @@
+  supabase-schema.sql:10287:
+  supabase-schema.sql:10288:
+  supabase-schema.sql:10289:GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."newsletter_subscribers" TO "service_role";
+  supabase-schema.sql:10290:GRANT INSERT ON TABLE "public"."newsletter_subscribers" TO "anon";
+  supabase-schema.sql:10291:GRANT INSERT ON TABLE "public"."newsletter_subscribers" TO "authenticated";
+  supabase-schema.sql:10292:
+  supabase-schema.sql:10293:
+
+
+

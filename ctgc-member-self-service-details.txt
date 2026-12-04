@@ -1,0 +1,444 @@
+﻿
+===== components\account-settings-form.tsx =====
+
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { BadgeCheck, Mail, LockKeyhole } from "lucide-react";
+
+export function AccountSettingsForm({ email, emailConfirmed }: { email: string; emailConfirmed: boolean }) {
+  const [newEmail, setNewEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [emailMessage, setEmailMessage] = useState<string | null>(null);
+  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
+  const router = useRouter();
+  const supabase = createClient();
+
+  async function changeEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setEmailError(null);
+    setEmailMessage(null);
+    const normalizedEmail = newEmail.trim().toLowerCase();
+    if (!normalizedEmail || normalizedEmail === email.toLowerCase()) {
+      setEmailError("Enter a different email address.");
+      return;
+    }
+
+    setEmailLoading(true);
+    const redirectTo = `${window.location.origin}/auth/confirm?next=${encodeURIComponent("/account?email_changed=1")}`;
+    const { error } = await supabase.auth.updateUser(
+      { email: normalizedEmail },
+      { emailRedirectTo: redirectTo },
+    );
+    setEmailLoading(false);
+
+    if (error) {
+      setEmailError(error.message);
+      return;
+    }
+
+    setNewEmail("");
+    setEmailMessage("Email change requested. Check your inbox (and spam folder) for the confirmation message. Depending on your Supabase security settings, confirmation may be required at both the current and new addresses.");
+  }
+
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPasswordError(null);
+    setPasswordMessage(null);
+    if (password.length < 8) {
+      setPasswordError("Use a password with at least 8 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setPasswordError("The passwords do not match.");
+      return;
+    }
+
+    setPasswordLoading(true);
+    const { error } = await supabase.auth.updateUser({ password });
+    setPasswordLoading(false);
+    if (error) {
+      setPasswordError(error.message);
+      return;
+    }
+    setPassword("");
+    setConfirmPassword("");
+    setPasswordMessage("Your password has been updated.");
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    router.replace("/");
+    router.refresh();
+  }
+
+  return (
+    <div className="grid gap-6">
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Mail className="h-5 w-5 text-[#102849]" />
+            <CardTitle>Sign-in email</CardTitle>
+          </div>
+          <CardDescription>Your email is used to sign in and receive account notifications.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="space-y-2">
+            <Label>Current email</Label>
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-slate-50 px-3 py-2.5 text-sm">
+              <span className="font-medium">{email}</span>
+              {emailConfirmed ? <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700"><BadgeCheck size={14} /> Verified</span> : <span className="text-xs text-amber-700">Not verified</span>}
+            </div>
+          </div>
+          <form onSubmit={changeEmail} className="space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="new-email">New email address</Label>
+              <Input id="new-email" type="email" autoComplete="email" placeholder="name@example.com" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} required />
+            </div>
+            {emailError && <p role="alert" className="text-sm text-red-600">{emailError}</p>}
+            {emailMessage && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{emailMessage}</p>}
+            <Button type="submit" disabled={emailLoading}>{emailLoading ? "Sending requestâ€¦" : "Change email"}</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <LockKeyhole className="h-5 w-5 text-[#102849]" />
+            <CardTitle>Change password</CardTitle>
+          </div>
+          <CardDescription>Choose a strong password that you do not use on other websites.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={changePassword} className="space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="new-password">New password</Label>
+              <Input id="new-password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="confirm-password">Confirm new password</Label>
+              <Input id="confirm-password" type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
+            </div>
+            {passwordError && <p role="alert" className="text-sm text-red-600">{passwordError}</p>}
+            {passwordMessage && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{passwordMessage}</p>}
+            <Button type="submit" disabled={passwordLoading}>{passwordLoading ? "Updatingâ€¦" : "Update password"}</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" onClick={signOut}>Sign out</Button>
+      </div>
+    </div>
+  );
+}
+
+
+===== components\update-password-form.tsx =====
+
+"use client";
+
+import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+export function UpdatePasswordForm({
+  className,
+  ...props
+}: React.ComponentPropsWithoutRef<"div">) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const router = useRouter();
+
+  const handleForgotPassword = async (
+    e: React.SubmitEvent<HTMLFormElement>,
+  ) => {
+    e.preventDefault();
+    const supabase = createClient();
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      // Update this route to redirect to an authenticated route. The user already has an active session.
+      router.push("/account");
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : "An error occurred");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className={cn("flex flex-col gap-6", className)} {...props}>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-2xl">Reset Your Password</CardTitle>
+          <CardDescription>
+            Please enter your new password below.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleForgotPassword}>
+            <div className="flex flex-col gap-6">
+              <div className="grid gap-2">
+                <Label htmlFor="password">New password</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="New password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+              {error && <p className="text-sm text-red-500">{error}</p>}
+              <Button type="submit" className="w-full" disabled={isLoading}>
+                {isLoading ? "Saving..." : "Save new password"}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+
+===== app\protected\members\member-actions.ts =====
+
+
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function redirectWithMessage(
+  type: "success" | "error",
+  message: string
+): never {
+  redirect(`/protected/members?${type}=${encodeURIComponent(message)}`);
+}
+
+async function getAdminClient() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+
+  if (error || !data?.claims) {
+    redirect("/auth/login");
+  }
+
+  return supabase;
+}
+
+export async function updateMemberStatusAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const newStatus = String(formData.get("new_status") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 500);
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (!["active", "suspended", "rejected"].includes(newStatus)) {
+    redirectWithMessage("error", "Invalid membership status.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_status",
+    {
+      p_member_id: memberId,
+      p_new_status: newStatus,
+      p_note: note || null,
+    }
+  );
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || data.success !== true) {
+    redirectWithMessage(
+      "error",
+      data?.message || "The membership status could not be updated."
+    );
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage(
+    "success",
+    `Membership status changed to ${newStatus}.`
+  );
+}
+
+export async function renewMemberAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc("renew_membership", {
+    p_member_id: memberId,
+  });
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || (Array.isArray(data) && data.length === 0)) {
+    redirectWithMessage("error", "The membership could not be renewed.");
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage("success", "Membership renewed for 12 months.");
+}
+
+export async function updateMemberNotesAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const notes = String(formData.get("internal_notes") ?? "").trim();
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (notes.length > 5000) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        "Notes must not exceed 5,000 characters."
+      )}`
+    );
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_notes",
+    {
+      p_member_id: memberId,
+      p_notes: notes || null,
+    }
+  );
+
+  if (error) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        error.message
+      )}`
+    );
+  }
+
+  if (!data || data.success !== true) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        data?.message || "Unable to save notes."
+      )}`
+    );
+  }
+
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected/members");
+
+  redirect(
+    `/protected/members/${memberId}?success=${encodeURIComponent(
+      "Administrative notes saved successfully."
+    )}`
+  );
+}
+
+
+===== lib\supabase\client.ts =====
+
+import { createBrowserClient } from "@supabase/ssr";
+
+export function createClient() {
+  return createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+  );
+}
+
+
+===== lib\supabase\server.ts =====
+
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+
+/**
+ * Especially important if using Fluid compute: Don't put this client in a
+ * global variable. Always create a new client within each function when using
+ * it.
+ */
+export async function createClient() {
+  const cookieStore = await cookies();
+
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) =>
+              cookieStore.set(name, value, options),
+            );
+          } catch {
+            // The `setAll` method was called from a Server Component.
+            // This can be ignored if you have proxy refreshing
+            // user sessions.
+          }
+        },
+      },
+    },
+  );
+}
+
+
+===== RENEWAL AND STORAGE REFERENCES =====
+
+.\app\member\page.tsx:93: .select("full_name, phone, avatar_url")
+.\app\protected\applications\[id]\page.tsx:33: avatar_url: string | null;
+.\app\protected\members\member-actions.ts:81: const { data, error } = await supabase.rpc("renew_membership", {
+.\app\protected\members\page.backup.tsx:20: avatar_url: string | null;
+.\app\protected\members\page.tsx:23: avatar_url: string | null;
+.\app\protected\members\[id]\page.tsx:33: avatar_url: string | null;
+.\app\protected\members\[id]\page.tsx:198: {member.avatar_url ? (
+.\app\protected\members\[id]\page.tsx:201: src={member.avatar_url}

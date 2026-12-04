@@ -1,11 +1,15 @@
-
 import { connection } from "next/server";
 import { AuthButton } from "@/components/auth-button";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { AdminSidebar } from "@/components/admin-sidebar";
 import { NotificationBell } from "@/components/notification-bell";
+import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { Suspense } from "react";
+
+type DepartmentWorkspaceMenuData = {
+  departments?: unknown[];
+};
 
 export default async function ProtectedLayout({
   children,
@@ -14,12 +18,26 @@ export default async function ProtectedLayout({
 }) {
   await connection();
 
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  let showDepartmentWorkspace = false;
+
+  if (claimsData?.claims) {
+    const { data } = await supabase.rpc("get_my_department_workspace");
+    const workspace = data as DepartmentWorkspaceMenuData | null;
+    showDepartmentWorkspace = Boolean(
+      workspace &&
+        Array.isArray(workspace.departments) &&
+        workspace.departments.length > 0,
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           <Link href="/protected" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary font-bold text-primary-foreground">
               C
             </div>
 
@@ -51,7 +69,7 @@ export default async function ProtectedLayout({
             Administration
           </p>
 
-          <AdminSidebar />
+          <AdminSidebar showDepartmentWorkspace={showDepartmentWorkspace} />
 
           <div className="mt-8 hidden rounded-lg bg-muted p-4 md:block">
             <p className="text-sm font-semibold">CTGC Admin</p>

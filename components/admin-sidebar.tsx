@@ -1,4 +1,3 @@
-﻿
 "use client";
 
 import { useEffect, useState } from "react";
@@ -16,6 +15,9 @@ import {
   ShieldCheck,
   ChevronRight,
   Target,
+  Building2,
+  FolderKanban,
+  CalendarDays,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -27,12 +29,40 @@ type NavigationItem = {
   hash?: string;
 };
 
+type AdminSidebarProps = {
+  showDepartmentWorkspace?: boolean;
+};
+
 const navigationItems: NavigationItem[] = [
   {
     label: "Dashboard",
     href: "/protected",
     icon: LayoutDashboard,
     match: (pathname) => pathname === "/protected",
+  },
+  {
+    label: "Departments",
+    href: "/protected/departments",
+    icon: Building2,
+    match: (pathname) => pathname.startsWith("/protected/departments"),
+  },
+  {
+    label: "My Department",
+    href: "/protected/my-department",
+    icon: Building2,
+    match: (pathname) => pathname.startsWith("/protected/my-department"),
+  },
+  {
+    label: "Projects & Tasks",
+    href: "/protected/projects",
+    icon: FolderKanban,
+    match: (pathname) => pathname.startsWith("/protected/projects"),
+  },
+  {
+    label: "Events Management",
+    href: "/protected/events",
+    icon: CalendarDays,
+    match: (pathname) => pathname.startsWith("/protected/events"),
   },
   {
     label: "Campaigns",
@@ -58,8 +88,7 @@ const navigationItems: NavigationItem[] = [
     label: "Applications",
     href: "/protected/applications",
     icon: FileText,
-    match: (pathname) =>
-      pathname.startsWith("/protected/applications"),
+    match: (pathname) => pathname.startsWith("/protected/applications"),
   },
   {
     label: "Members",
@@ -71,30 +100,27 @@ const navigationItems: NavigationItem[] = [
     label: "Membership Renewals",
     href: "/protected/membership-renewals",
     icon: Users,
-    match: (pathname) => pathname.startsWith("/protected/membership-renewals"),
+    match: (pathname) =>
+      pathname.startsWith("/protected/membership-renewals"),
   },
   {
     label: "Finance",
     href: "/protected/finance",
     icon: Wallet,
-    match: (pathname) =>
-      pathname === "/protected/finance",
+    match: (pathname) => pathname === "/protected/finance",
   },
   {
     label: "Donations",
     href: "/protected/finance/donations",
     icon: HandCoins,
-    match: (pathname) =>
-      pathname === "/protected/finance/donations",
+    match: (pathname) => pathname === "/protected/finance/donations",
   },
   {
     label: "Donation Campaigns",
     href: "/protected/finance/donations/campaigns",
     icon: Target,
     match: (pathname) =>
-      pathname.startsWith(
-        "/protected/finance/donations/campaigns"
-      ),
+      pathname.startsWith("/protected/finance/donations/campaigns"),
   },
   {
     label: "User & Roles",
@@ -104,7 +130,9 @@ const navigationItems: NavigationItem[] = [
   },
 ];
 
-export function AdminSidebar() {
+export function AdminSidebar({
+  showDepartmentWorkspace = false,
+}: AdminSidebarProps) {
   const pathname = usePathname();
   const [currentHash, setCurrentHash] = useState("");
 
@@ -114,13 +142,17 @@ export function AdminSidebar() {
     };
 
     updateHash();
-
     window.addEventListener("hashchange", updateHash);
 
     return () => {
       window.removeEventListener("hashchange", updateHash);
     };
   }, [pathname]);
+
+  const visibleNavigationItems = navigationItems.filter(
+    (item) =>
+      item.href !== "/protected/my-department" || showDepartmentWorkspace,
+  );
 
   return (
     <aside className="flex h-full w-full flex-col border-r bg-card">
@@ -132,9 +164,7 @@ export function AdminSidebar() {
 
           <div>
             <p className="font-bold tracking-wide">CTGC</p>
-            <p className="text-xs text-muted-foreground">
-              Administration
-            </p>
+            <p className="text-xs text-muted-foreground">Administration</p>
           </div>
         </Link>
       </div>
@@ -144,17 +174,15 @@ export function AdminSidebar() {
           Main menu
         </p>
 
-        {navigationItems.map((item) => {
+        {visibleNavigationItems.map((item) => {
           const Icon = item.icon;
-
           const pathMatches =
             item.match?.(pathname) ?? pathname.startsWith(item.href);
 
           const isActive = item.hash
             ? pathMatches && currentHash === item.hash
             : pathMatches &&
-              (pathname !== "/protected" ||
-                currentHash !== "#campaigns");
+              (pathname !== "/protected" || currentHash !== "#campaigns");
 
           return (
             <Link
@@ -174,9 +202,7 @@ export function AdminSidebar() {
               <ChevronRight
                 size={15}
                 className={`transition-opacity ${
-                  isActive
-                    ? "opacity-100"
-                    : "opacity-0 group-hover:opacity-60"
+                  isActive ? "opacity-100" : "opacity-0 group-hover:opacity-60"
                 }`}
               />
             </Link>
@@ -194,4 +220,3 @@ export function AdminSidebar() {
 }
 
 export default AdminSidebar;
-

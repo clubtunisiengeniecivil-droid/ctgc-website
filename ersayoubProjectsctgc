@@ -1,0 +1,50 @@
+warning: in the working copy of 'app/academy/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/departments/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/events/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/media/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/partners/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/protected/applications/account-link.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/protected/applications/application-review.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/protected/applications/approve-application.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/protected/finance/memberships/actions.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/protected/finance/memberships/history/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/protected/finance/memberships/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/protected/layout.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/protected/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/recruitment/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'components/i18n/language-provider.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'components/public/home-content.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'components/theme-switcher.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'eslint.config.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/supabase/proxy.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'package-lock.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'package.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tailwind.config.ts', LF will be replaced by CRLF the next time Git touches it
+ app/academy/page.tsx                               |  585 [32m++++++[m[31m----[m
+ app/account/page.tsx                               |    7 [32m+[m[31m-[m
+ app/career/layout.tsx                              |   16 [32m+[m[31m-[m
+ app/career/page.tsx                                | 1177 [32m+++++++++++[m[31m---------[m
+ app/departments/page.tsx                           |    1 [31m-[m
+ app/events/layout.tsx                              |    5 [32m+[m[31m-[m
+ app/events/page.tsx                                |  828 [32m+++++++++[m[31m-----[m
+ app/media/page.tsx                                 |  470 [32m+[m[31m-------[m
+ app/partners/page.tsx                              |    2 [31m-[m
+ app/protected/applications/account-link.tsx        |    4 [32m+[m[31m-[m
+ app/protected/applications/application-review.tsx  |    2 [32m+[m[31m-[m
+ app/protected/applications/approve-application.tsx |   32 [32m+[m[31m-[m
+ app/protected/finance/memberships/actions.ts       |    9 [32m+[m[31m-[m
+ app/protected/finance/memberships/history/page.tsx |    9 [32m+[m[31m-[m
+ app/protected/finance/memberships/page.tsx         |    7 [32m+[m[31m-[m
+ app/protected/layout.tsx                           |   62 [32m+[m[31m-[m
+ app/protected/page.tsx                             |  181 [32m+[m[31m--[m
+ app/recruitment/page.tsx                           |    9 [32m+[m[31m-[m
+ components/i18n/language-provider.tsx              |   68 [32m+[m[31m-[m
+ components/public/home-content.tsx                 |   44 [32m+[m[31m-[m
+ components/public/mobile-navigation.tsx            |    4 [32m+[m
+ components/theme-switcher.tsx                      |   23 [32m+[m[31m-[m
+ eslint.config.mjs                                  |   30 [32m+[m[31m-[m
+ lib/supabase/proxy.ts                              |   11 [32m+[m
+ package-lock.json                                  |  740 [32m+++++++++++[m[31m-[m
+ package.json                                       |    9 [32m+[m[31m-[m
+ tailwind.config.ts                                 |    3 [32m+[m[31m-[m
+ 27 files changed, 2526 insertions(+), 1812 deletions(-)

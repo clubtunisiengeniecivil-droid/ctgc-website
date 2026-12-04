@@ -1,0 +1,302 @@
+﻿
+> supabase-schema.sql:5130:CREATE OR REPLACE FUNCTION "public"."renew_membership"("p_member_id" "uuid") RETURNS TABLE("member_id" "uuid", 
+"membership_number" "text", "status" "text", "expires_at" "date")
+  supabase-schema.sql:5131:    LANGUAGE "plpgsql" SECURITY DEFINER
+  supabase-schema.sql:5132:    SET "search_path" TO ''
+  supabase-schema.sql:5133:    AS $$
+  supabase-schema.sql:5134:DECLARE
+  supabase-schema.sql:5135:    v_old_status TEXT;
+  supabase-schema.sql:5136:    v_old_expiry DATE;
+  supabase-schema.sql:5137:    v_membership_number TEXT;
+  supabase-schema.sql:5138:    v_new_expiry DATE;
+  supabase-schema.sql:5139:BEGIN
+  supabase-schema.sql:5140:    -- Require an authenticated administrator.
+  supabase-schema.sql:5141:    IF auth.uid() IS NULL OR NOT public.is_admin() THEN
+  supabase-schema.sql:5142:        RAISE EXCEPTION 'Unauthorized: administrator access required';
+  supabase-schema.sql:5143:    END IF;
+  supabase-schema.sql:5144:
+  supabase-schema.sql:5145:    -- Lock and retrieve the member.
+  supabase-schema.sql:5146:    SELECT
+  supabase-schema.sql:5147:        m.status,
+  supabase-schema.sql:5148:        m.expires_at,
+  supabase-schema.sql:5149:        m.membership_number
+  supabase-schema.sql:5150:    INTO
+  supabase-schema.sql:5151:        v_old_status,
+  supabase-schema.sql:5152:        v_old_expiry,
+  supabase-schema.sql:5153:        v_membership_number
+  supabase-schema.sql:5154:    FROM public.members AS m
+  supabase-schema.sql:5155:    WHERE m.id = p_member_id
+  supabase-schema.sql:5156:    FOR UPDATE;
+  supabase-schema.sql:5157:
+  supabase-schema.sql:5158:    IF NOT FOUND THEN
+  supabase-schema.sql:5159:        RAISE EXCEPTION 'Membership not found';
+  supabase-schema.sql:5160:    END IF;
+  supabase-schema.sql:5161:
+  supabase-schema.sql:5162:    IF v_old_status NOT IN ('active', 'expired') THEN
+  supabase-schema.sql:5163:        RAISE EXCEPTION
+  supabase-schema.sql:5164:            'Only active or expired memberships can be renewed';
+  supabase-schema.sql:5165:    END IF;
+  supabase-schema.sql:5166:
+  supabase-schema.sql:5167:    IF v_membership_number IS NULL THEN
+  supabase-schema.sql:5168:        RAISE EXCEPTION 'Membership number is missing';
+  supabase-schema.sql:5169:    END IF;
+  supabase-schema.sql:5170:
+  supabase-schema.sql:5171:    -- Calculate the new 12-month period.
+  supabase-schema.sql:5172:    IF v_old_expiry IS NOT NULL
+  supabase-schema.sql:5173:       AND v_old_expiry >= CURRENT_DATE THEN
+  supabase-schema.sql:5174:
+  supabase-schema.sql:5175:        v_new_expiry :=
+  supabase-schema.sql:5176:            (v_old_expiry + INTERVAL '12 months')::DATE;
+  supabase-schema.sql:5177:    ELSE
+  supabase-schema.sql:5178:        v_new_expiry :=
+  supabase-schema.sql:5179:            (CURRENT_DATE + INTERVAL '12 months')::DATE;
+  supabase-schema.sql:5180:    END IF;
+  supabase-schema.sql:5181:
+  supabase-schema.sql:5182:    -- Renew and reactivate.
+  supabase-schema.sql:5183:    UPDATE public.members AS m
+  supabase-schema.sql:5184:    SET
+  supabase-schema.sql:5185:        status = 'active',
+  supabase-schema.sql:5186:        expires_at = v_new_expiry
+  supabase-schema.sql:5187:    WHERE m.id = p_member_id;
+  supabase-schema.sql:5188:
+  supabase-schema.sql:5189:    -- Preserve the early-renewal history entry.
+  supabase-schema.sql:5190:    IF v_old_status = 'active' THEN
+  supabase-schema.sql:5191:        INSERT INTO public.membership_history (
+  supabase-schema.sql:5192:            member_id,
+  supabase-schema.sql:5193:            old_status,
+  supabase-schema.sql:5194:            new_status,
+  supabase-schema.sql:5195:            membership_number,
+> supabase-schema.sql:7359:CREATE TABLE IF NOT EXISTS "public"."members" (
+  supabase-schema.sql:7360:    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+  supabase-schema.sql:7361:    "user_id" "uuid" NOT NULL,
+  supabase-schema.sql:7362:    "membership_number" "text",
+  supabase-schema.sql:7363:    "status" "text" DEFAULT 'pending'::"text" NOT NULL,
+  supabase-schema.sql:7364:    "joined_at" "date",
+  supabase-schema.sql:7365:    "expires_at" "date",
+  supabase-schema.sql:7366:    "internal_notes" "text",
+  supabase-schema.sql:7367:    "created_by" "uuid",
+  supabase-schema.sql:7368:    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+  supabase-schema.sql:7369:    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+  supabase-schema.sql:7370:    CONSTRAINT "members_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'active'::"text", 
+'suspended'::"text", 'expired'::"text", 'rejected'::"text"])))
+  supabase-schema.sql:7371:);
+  supabase-schema.sql:7372:
+  supabase-schema.sql:7373:
+  supabase-schema.sql:7374:ALTER TABLE "public"."members" OWNER TO "postgres";
+  supabase-schema.sql:7375:
+  supabase-schema.sql:7376:
+  supabase-schema.sql:7377:CREATE TABLE IF NOT EXISTS "public"."membership_history" (
+  supabase-schema.sql:7378:    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+  supabase-schema.sql:7379:    "member_id" "uuid" NOT NULL,
+  supabase-schema.sql:7380:    "old_status" "text",
+  supabase-schema.sql:7381:    "new_status" "text" NOT NULL,
+  supabase-schema.sql:7382:    "membership_number" "text",
+  supabase-schema.sql:7383:    "changed_by" "uuid",
+  supabase-schema.sql:7384:    "note" "text",
+  supabase-schema.sql:7385:    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+  supabase-schema.sql:7386:    CONSTRAINT "valid_membership_status" CHECK (("new_status" = ANY (ARRAY['pending'::"text", 'active'::"text", 
+'suspended'::"text", 'expired'::"text", 'rejected'::"text"])))
+  supabase-schema.sql:7387:);
+  supabase-schema.sql:7388:
+  supabase-schema.sql:7389:
+  supabase-schema.sql:7390:ALTER TABLE "public"."membership_history" OWNER TO "postgres";
+  supabase-schema.sql:7391:
+  supabase-schema.sql:7392:
+  supabase-schema.sql:7393:CREATE TABLE IF NOT EXISTS "public"."membership_number_counters" (
+  supabase-schema.sql:7394:    "membership_year" integer NOT NULL,
+  supabase-schema.sql:7395:    "last_number" integer DEFAULT 0 NOT NULL
+  supabase-schema.sql:7396:);
+  supabase-schema.sql:7397:
+  supabase-schema.sql:7398:
+  supabase-schema.sql:7399:ALTER TABLE "public"."membership_number_counters" OWNER TO "postgres";
+  supabase-schema.sql:7400:
+  supabase-schema.sql:7401:
+  supabase-schema.sql:7402:CREATE TABLE IF NOT EXISTS "public"."newsletter_subscribers" (
+  supabase-schema.sql:7403:    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+  supabase-schema.sql:7404:    "email" "text" NOT NULL,
+  supabase-schema.sql:7405:    "status" "text" DEFAULT 'pending'::"text" NOT NULL,
+  supabase-schema.sql:7406:    "consent" boolean DEFAULT false NOT NULL,
+  supabase-schema.sql:7407:    "source" "text" DEFAULT 'homepage'::"text" NOT NULL,
+  supabase-schema.sql:7408:    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+  supabase-schema.sql:7409:    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+  supabase-schema.sql:7410:    CONSTRAINT "newsletter_subscribers_consent_check" CHECK (("consent" = true)),
+  supabase-schema.sql:7411:    CONSTRAINT "newsletter_subscribers_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'active'::"text", 
+'unsubscribed'::"text"])))
+  supabase-schema.sql:7412:);
+  supabase-schema.sql:7413:
+  supabase-schema.sql:7414:
+  supabase-schema.sql:7415:ALTER TABLE "public"."newsletter_subscribers" OWNER TO "postgres";
+  supabase-schema.sql:7416:
+  supabase-schema.sql:7417:
+  supabase-schema.sql:7418:CREATE TABLE IF NOT EXISTS "public"."notifications" (
+  supabase-schema.sql:7419:    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+  supabase-schema.sql:7420:    "user_id" "uuid" NOT NULL,
+  supabase-schema.sql:7421:    "type" "text" DEFAULT 'general'::"text" NOT NULL,
+  supabase-schema.sql:7422:    "title" "text" NOT NULL,
+  supabase-schema.sql:7423:    "message" "text" NOT NULL,
+  supabase-schema.sql:7424:    "href" "text",
+> supabase-schema.sql:9112:CREATE POLICY "Members can view their own record" ON "public"."members" FOR SELECT TO "authenticated" USING 
+(("auth"."uid"() = "user_id"));
+  supabase-schema.sql:9113:
+  supabase-schema.sql:9114:
+  supabase-schema.sql:9115:
+  supabase-schema.sql:9116:CREATE POLICY "Members view own attendance" ON "public"."event_attendance" FOR SELECT TO "authenticated" USING 
+(("public"."is_event_admin"() OR (EXISTS ( SELECT 1
+  supabase-schema.sql:9117:   FROM "public"."event_registrations" "r"
+  supabase-schema.sql:9118:  WHERE (("r"."id" = "event_attendance"."registration_id") AND ("r"."user_id" = "auth"."uid"()))))));
+  supabase-schema.sql:9119:
+  supabase-schema.sql:9120:
+  supabase-schema.sql:9121:
+  supabase-schema.sql:9122:CREATE POLICY "Members view own certificates" ON "public"."event_certificates" FOR SELECT TO "authenticated" USING 
+(("public"."is_event_admin"() OR (EXISTS ( SELECT 1
+  supabase-schema.sql:9123:   FROM "public"."event_registrations" "r"
+  supabase-schema.sql:9124:  WHERE (("r"."id" = "event_certificates"."registration_id") AND ("r"."user_id" = "auth"."uid"()))))));
+  supabase-schema.sql:9125:
+  supabase-schema.sql:9126:
+  supabase-schema.sql:9127:
+  supabase-schema.sql:9128:CREATE POLICY "Members view own registrations" ON "public"."event_registrations" FOR SELECT TO "authenticated" USING 
+((("user_id" = "auth"."uid"()) OR "public"."is_event_admin"()));
+  supabase-schema.sql:9129:
+  supabase-schema.sql:9130:
+  supabase-schema.sql:9131:
+  supabase-schema.sql:9132:CREATE POLICY "Public can submit applications" ON "public"."applications" FOR INSERT TO "authenticated", "anon" WITH 
+CHECK ((("status" = 'submitted'::"text") AND ("reviewed_by" IS NULL) AND ("reviewed_at" IS NULL) AND ("reviewer_notes" IS NULL) AND 
+(("applicant_user_id" IS NULL) OR ("applicant_user_id" = "auth"."uid"())) AND (("campaign_id" IS NULL) OR (EXISTS ( SELECT 1
+  supabase-schema.sql:9133:   FROM "public"."recruitment_campaigns" "c"
+  supabase-schema.sql:9134:  WHERE (("c"."id" = "applications"."campaign_id") AND ("c"."status" = 'open'::"text") AND (("c"."start_date" IS NULL) 
+OR ("c"."start_date" <= CURRENT_DATE)) AND (("c"."end_date" IS NULL) OR ("c"."end_date" >= CURRENT_DATE))))))));
+  supabase-schema.sql:9135:
+  supabase-schema.sql:9136:
+  supabase-schema.sql:9137:
+  supabase-schema.sql:9138:CREATE POLICY "Public can submit newsletter subscription" ON "public"."newsletter_subscribers" FOR INSERT TO 
+"authenticated", "anon" WITH CHECK ((("consent" = true) AND ("status" = 'pending'::"text") AND ("source" = 'homepage'::"text")));
+  supabase-schema.sql:9139:
+  supabase-schema.sql:9140:
+  supabase-schema.sql:9141:
+  supabase-schema.sql:9142:CREATE POLICY "Public can view active departments" ON "public"."departments" FOR SELECT TO "authenticated", "anon" 
+USING (("is_active" = true));
+  supabase-schema.sql:9143:
+  supabase-schema.sql:9144:
+  supabase-schema.sql:9145:
+  supabase-schema.sql:9146:CREATE POLICY "Public can view categories" ON "public"."event_categories" FOR SELECT TO "authenticated", "anon" USING 
+(true);
+  supabase-schema.sql:9147:
+  supabase-schema.sql:9148:
+  supabase-schema.sql:9149:
+  supabase-schema.sql:9150:CREATE POLICY "Public can view open campaigns" ON "public"."recruitment_campaigns" FOR SELECT TO "authenticated", 
+"anon" USING ((("status" = 'open'::"text") AND (("start_date" IS NULL) OR ("start_date" <= CURRENT_DATE)) AND (("end_date" IS NULL) OR ("end_date" 
+>= CURRENT_DATE))));
+  supabase-schema.sql:9151:
+  supabase-schema.sql:9152:
+  supabase-schema.sql:9153:
+  supabase-schema.sql:9154:CREATE POLICY "Public can view published events" ON "public"."events" FOR SELECT TO "authenticated", "anon" USING 
+((("status" = 'published'::"text") OR "public"."is_event_admin"()));
+  supabase-schema.sql:9155:
+  supabase-schema.sql:9156:
+  supabase-schema.sql:9157:
+  supabase-schema.sql:9158:CREATE POLICY "Public view active academy categories" ON "public"."academy_categories" FOR SELECT TO "authenticated", 
+"anon" USING (("is_active" = true));
+  supabase-schema.sql:9159:
+  supabase-schema.sql:9160:
+  supabase-schema.sql:9161:
+  supabase-schema.sql:9162:CREATE POLICY "Public view published academy courses" ON "public"."academy_courses" FOR SELECT TO "authenticated", 
+"anon" USING ((("status" = 'published'::"text") OR "public"."is_admin"()));
+  supabase-schema.sql:9163:
+  supabase-schema.sql:9164:
+  supabase-schema.sql:9165:
+  supabase-schema.sql:9166:CREATE POLICY "Users can mark their own notifications as read" ON "public"."notifications" FOR UPDATE TO 
+"authenticated" USING (("auth"."uid"() = "user_id")) WITH CHECK (("auth"."uid"() = "user_id"));
+  supabase-schema.sql:9167:
+  supabase-schema.sql:9168:
+  supabase-schema.sql:9169:
+  supabase-schema.sql:9170:CREATE POLICY "Users can read their own notifications" ON "public"."notifications" FOR SELECT TO "authenticated" USING 
+(("auth"."uid"() = "user_id"));
+  supabase-schema.sql:9171:
+  supabase-schema.sql:9172:
+  supabase-schema.sql:9173:
+  supabase-schema.sql:9174:CREATE POLICY "Users can update their own profile" ON "public"."profiles" FOR UPDATE TO "authenticated" USING 
+(("auth"."uid"() = "id")) WITH CHECK (("auth"."uid"() = "id"));
+  supabase-schema.sql:9175:
+  supabase-schema.sql:9176:
+  supabase-schema.sql:9177:
+> supabase-schema.sql:9304:CREATE POLICY "admins_full_access" ON "public"."members" TO "authenticated" USING ("public"."is_admin"()) WITH CHECK 
+("public"."is_admin"());
+  supabase-schema.sql:9305:
+  supabase-schema.sql:9306:
+  supabase-schema.sql:9307:
+  supabase-schema.sql:9308:CREATE POLICY "admins_full_access" ON "public"."positions" TO "authenticated" USING ("public"."is_admin"()) WITH CHECK 
+("public"."is_admin"());
+  supabase-schema.sql:9309:
+  supabase-schema.sql:9310:
+  supabase-schema.sql:9311:
+  supabase-schema.sql:9312:CREATE POLICY "admins_full_access" ON "public"."profiles" TO "authenticated" USING ("public"."is_admin"()) WITH CHECK 
+("public"."is_admin"());
+  supabase-schema.sql:9313:
+  supabase-schema.sql:9314:
+  supabase-schema.sql:9315:
+  supabase-schema.sql:9316:CREATE POLICY "admins_full_access" ON "public"."project_members" TO "authenticated" USING ("public"."is_admin"()) WITH 
+CHECK ("public"."is_admin"());
+  supabase-schema.sql:9317:
+  supabase-schema.sql:9318:
+  supabase-schema.sql:9319:
+  supabase-schema.sql:9320:CREATE POLICY "admins_full_access" ON "public"."projects" TO "authenticated" USING ("public"."is_admin"()) WITH CHECK 
+("public"."is_admin"());
+  supabase-schema.sql:9321:
+  supabase-schema.sql:9322:
+  supabase-schema.sql:9323:
+  supabase-schema.sql:9324:CREATE POLICY "admins_full_access" ON "public"."recruitment_campaign_history" TO "authenticated" USING 
+("public"."is_admin"()) WITH CHECK ("public"."is_admin"());
+  supabase-schema.sql:9325:
+  supabase-schema.sql:9326:
+  supabase-schema.sql:9327:
+  supabase-schema.sql:9328:CREATE POLICY "admins_full_access" ON "public"."recruitment_campaigns" TO "authenticated" USING ("public"."is_admin"()) 
+WITH CHECK ("public"."is_admin"());
+  supabase-schema.sql:9329:
+  supabase-schema.sql:9330:
+  supabase-schema.sql:9331:
+  supabase-schema.sql:9332:CREATE POLICY "admins_full_access" ON "public"."roles" TO "authenticated" USING ("public"."is_admin"()) WITH CHECK 
+("public"."is_admin"());
+  supabase-schema.sql:9333:
+  supabase-schema.sql:9334:
+  supabase-schema.sql:9335:
+  supabase-schema.sql:9336:CREATE POLICY "admins_full_access" ON "public"."task_comments" TO "authenticated" USING ("public"."is_admin"()) WITH 
+CHECK ("public"."is_admin"());
+  supabase-schema.sql:9337:
+  supabase-schema.sql:9338:
+  supabase-schema.sql:9339:
+  supabase-schema.sql:9340:CREATE POLICY "admins_full_access" ON "public"."task_history" TO "authenticated" USING ("public"."is_admin"()) WITH 
+CHECK ("public"."is_admin"());
+  supabase-schema.sql:9341:
+  supabase-schema.sql:9342:
+  supabase-schema.sql:9343:
+  supabase-schema.sql:9344:CREATE POLICY "admins_full_access" ON "public"."tasks" TO "authenticated" USING ("public"."is_admin"()) WITH CHECK 
+("public"."is_admin"());
+  supabase-schema.sql:9345:
+  supabase-schema.sql:9346:
+  supabase-schema.sql:9347:
+  supabase-schema.sql:9348:CREATE POLICY "admins_full_access" ON "public"."team_assignments" TO "authenticated" USING ("public"."is_admin"()) WITH 
+CHECK ("public"."is_admin"());
+  supabase-schema.sql:9349:
+  supabase-schema.sql:9350:
+  supabase-schema.sql:9351:
+  supabase-schema.sql:9352:CREATE POLICY "admins_full_access" ON "public"."user_roles" TO "authenticated" USING ("public"."is_admin"()) WITH CHECK 
+("public"."is_admin"());
+  supabase-schema.sql:9353:
+  supabase-schema.sql:9354:
+  supabase-schema.sql:9355:
+  supabase-schema.sql:9356:ALTER TABLE "public"."application_history" ENABLE ROW LEVEL SECURITY;
+  supabase-schema.sql:9357:
+  supabase-schema.sql:9358:
+  supabase-schema.sql:9359:ALTER TABLE "public"."application_submission_limits" ENABLE ROW LEVEL SECURITY;
+  supabase-schema.sql:9360:
+  supabase-schema.sql:9361:
+  supabase-schema.sql:9362:ALTER TABLE "public"."applications" ENABLE ROW LEVEL SECURITY;
+  supabase-schema.sql:9363:
+  supabase-schema.sql:9364:
+  supabase-schema.sql:9365:ALTER TABLE "public"."departments" ENABLE ROW LEVEL SECURITY;
+  supabase-schema.sql:9366:
+  supabase-schema.sql:9367:
+  supabase-schema.sql:9368:ALTER TABLE "public"."donation_campaigns" ENABLE ROW LEVEL SECURITY;
+  supabase-schema.sql:9369:
+
+

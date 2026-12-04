@@ -1,0 +1,1614 @@
+﻿
+
+===== app\protected\members\page.tsx =====
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import {
+  renewMemberAction,
+  updateMemberStatusAction,
+} from "./member-actions";
+
+export const instant = false;
+
+type Member = {
+  id: string;
+  user_id: string;
+  membership_number: string | null;
+  status: "pending" | "active" | "suspended" | "expired" | "rejected";
+  joined_at: string | null;
+  expires_at: string | null;
+  internal_notes: string | null;
+  created_at: string;
+  updated_at: string;
+  full_name: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  email: string | null;
+};
+
+type SearchResponse = {
+  success: boolean;
+  total: number;
+  limit: number;
+  offset: number;
+  members: Member[];
+  message?: string;
+};
+
+type PageProps = {
+  searchParams: Promise<{
+    search?: string;
+    status?: string;
+    page?: string;
+    success?: string;
+    error?: string;
+  }>;
+};
+
+const PAGE_SIZE = 15;
+
+const statuses = [
+  "active",
+  "pending",
+  "suspended",
+  "expired",
+  "rejected",
+] as const;
+
+type MemberStatus = (typeof statuses)[number];
+
+const statusLabels: Record<MemberStatus, string> = {
+  active: "Active",
+  pending: "Pending",
+  suspended: "Suspended",
+  expired: "Expired",
+  rejected: "Rejected",
+};
+
+const statusStyles: Record<MemberStatus, string> = {
+  active: "bg-green-100 text-green-800",
+  pending: "bg-yellow-100 text-yellow-800",
+  suspended: "bg-red-100 text-red-800",
+  expired: "bg-gray-100 text-gray-700",
+  rejected: "bg-gray-100 text-gray-700",
+};
+
+function isMemberStatus(value: string): value is MemberStatus {
+  return statuses.includes(value as MemberStatus);
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "â€”";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "â€”";
+
+  return new Intl.DateTimeFormat("fr-TN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function buildPageUrl(page: number, search: string, status: string) {
+  const params = new URLSearchParams();
+  if (search) params.set("search", search);
+  if (status) params.set("status", status);
+  params.set("page", String(page));
+  return `/protected/members?${params.toString()}`;
+}
+
+export default async function MembersPage({ searchParams }: PageProps) {
+  const params = await searchParams;
+
+  const search = params.search?.trim().slice(0, 200) ?? "";
+  const status =
+    params.status && isMemberStatus(params.status) ? params.status : "";
+
+  const parsedPage = Number(params.page ?? "1");
+  const requestedPage =
+    Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const offset = (requestedPage - 1) * PAGE_SIZE;
+
+  const supabase = await createClient();
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+
+  if (claimsError || !claimsData?.claims) {
+    redirect("/auth/login");
+  }
+
+  const { data, error } = await supabase.rpc("admin_search_members", {
+    p_search: search || null,
+    p_status: status || null,
+    p_limit: PAGE_SIZE,
+    p_offset: offset,
+  });
+
+  const result = data as SearchResponse | null;
+  const rpcFailed = !error && result?.success === false;
+  const errorMessage =
+    error?.message ||
+    (rpcFailed
+      ? result?.message || "The membership search could not be completed."
+      : "");
+
+  const members =
+    !errorMessage && Array.isArray(result?.members) ? result.members : [];
+
+  const parsedTotal = Number(result?.total ?? 0);
+  const total =
+    Number.isFinite(parsedTotal) && parsedTotal > 0
+      ? Math.floor(parsedTotal)
+      : 0;
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(requestedPage, totalPages);
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm text-muted-foreground">CTGC Administration</p>
+          <h1 className="text-3xl font-bold tracking-tight">
+            Membership Management
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Manage member accounts, membership numbers and membership status.
+          </p>
+        </div>
+        <Link
+          href="/protected"
+          className="text-sm font-medium text-primary hover:underline"
+        >
+          Back to Dashboard
+        </Link>
+      </div>
+
+      {params.success && (
+        <div className="rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-800" role="status">
+          {params.success}
+        </div>
+      )}
+      {params.error && (
+        <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800" role="alert">
+          {params.error}
+        </div>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Total Members</p>
+          <p className="mt-2 text-3xl font-bold">{total}</p>
+        </div>
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Current Filter</p>
+          <p className="mt-2 text-xl font-semibold">
+            {status ? statusLabels[status] : "All statuses"}
+          </p>
+        </div>
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Current Page</p>
+          <p className="mt-2 text-3xl font-bold">
+            {currentPage} / {totalPages}
+          </p>
+        </div>
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Displayed Members</p>
+          <p className="mt-2 text-3xl font-bold">{members.length}</p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border bg-card p-5">
+        <h2 className="mb-4 text-lg font-semibold">Search and Filter</h2>
+        <form
+          action="/protected/members"
+          method="GET"
+          className="grid gap-4 md:grid-cols-[1fr_220px_auto_auto]"
+        >
+          <input
+            type="search"
+            name="search"
+            defaultValue={search}
+            maxLength={200}
+            placeholder="Name, email, phone or membership number..."
+            className="h-10 rounded-md border bg-background px-3 text-sm"
+          />
+          <select
+            name="status"
+            defaultValue={status}
+            className="h-10 rounded-md border bg-background px-3 text-sm"
+          >
+            <option value="">All statuses</option>
+            {statuses.map((item) => (
+              <option key={item} value={item}>
+                {statusLabels[item]}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className="h-10 rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90"
+          >
+            Search
+          </button>
+          <Link
+            href="/protected/members"
+            className="flex h-10 items-center justify-center rounded-md border px-5 text-sm font-medium hover:bg-muted"
+          >
+            Clear
+          </Link>
+        </form>
+      </div>
+
+      {errorMessage ? (
+        <div className="rounded-xl border border-red-300 bg-red-50 p-5 text-sm text-red-800">
+          <p className="font-semibold">Unable to load memberships</p>
+          <p className="mt-2">{errorMessage}</p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <div className="flex items-center justify-between border-b p-5">
+            <div>
+              <h2 className="font-semibold">Members Directory</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {total} membership record{total === 1 ? "" : "s"} found
+              </p>
+            </div>
+          </div>
+
+          {members.length === 0 ? (
+            <div className="p-12 text-center">
+              <h3 className="font-semibold">No members found</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Try changing your search or status filter.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr>
+                      <th className="px-5 py-4 font-medium">Member</th>
+                      <th className="px-5 py-4 font-medium">Membership Number</th>
+                      <th className="px-5 py-4 font-medium">Status</th>
+                      <th className="px-5 py-4 font-medium">Joined</th>
+                      <th className="px-5 py-4 font-medium">Expires</th>
+                      <th className="min-w-[270px] px-5 py-4 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {members.map((member) => {
+                      const memberStatus = isMemberStatus(member.status)
+                        ? member.status
+                        : null;
+
+                      return (
+                        <tr key={member.id} className="align-top hover:bg-muted/30">
+                          <td className="px-5 py-4">
+                            <p className="font-medium">
+                              {member.full_name || "Unnamed member"}
+                            </p>
+                            <p className="mt-1 text-muted-foreground">
+                              {member.email || "No email"}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {member.phone || "No phone"}
+                            </p>
+                          </td>
+                          <td className="px-5 py-4 font-medium">
+                            {member.membership_number || "Not assigned"}
+                          </td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                                memberStatus
+                                  ? statusStyles[memberStatus]
+                                  : "bg-gray-100 text-gray-700"
+                              }`}
+                            >
+                              {memberStatus
+                                ? statusLabels[memberStatus]
+                                : member.status || "Unknown"}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4">{formatDate(member.joined_at)}</td>
+                          <td className="px-5 py-4">{formatDate(member.expires_at)}</td>
+                          <td className="px-5 py-4">
+                            <div className="space-y-3">
+                              <Link
+                                href={`/protected/members/${member.id}`}
+                                className="inline-flex rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
+                              >
+                               View Profile
+                              </Link>
+                                
+                              {memberStatus === "active" && (
+                                <form action={updateMemberStatusAction} className="space-y-2">
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <input type="hidden" name="new_status" value="suspended" />
+                                  <input
+                                    name="note"
+                                    maxLength={500}
+                                    placeholder="Reason (optional)"
+                                    className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                                    formNoValidate
+                                  >
+                                    Suspend
+                                  </button>
+                                </form>
+                              )}
+
+                              {memberStatus === "suspended" && (
+                                <form action={updateMemberStatusAction} className="space-y-2">
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <input type="hidden" name="new_status" value="active" />
+                                  <input
+                                    name="note"
+                                    maxLength={500}
+                                    placeholder="Reactivation note (optional)"
+                                    className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                                  >
+                                    Reactivate (12 months)
+                                  </button>
+                                </form>
+                              )}
+
+                              {memberStatus === "pending" && (
+                                <form action={updateMemberStatusAction} className="space-y-2">
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <input type="hidden" name="new_status" value="rejected" />
+                                  <input
+                                    name="note"
+                                    maxLength={500}
+                                    placeholder="Rejection reason (optional)"
+                                    className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                                  >
+                                    Reject membership
+                                  </button>
+                                </form>
+                              )}
+
+                              {(memberStatus === "active" || memberStatus === "expired") && (
+                                <form action={renewMemberAction}>
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                                  >
+                                    Renew for 12 months
+                                  </button>
+                                </form>
+                              )}
+
+                              {!["active", "pending", "suspended", "expired"].includes(memberStatus ?? "") && (
+                                <span className="text-xs text-muted-foreground">No available actions</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-col gap-3 border-t p-5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-muted-foreground">
+                  Showing {offset + 1}â€“{Math.min(offset + members.length, total)} of {total}
+                </p>
+                <div className="flex items-center gap-2">
+                  {currentPage > 1 && (
+                    <Link
+                      href={buildPageUrl(currentPage - 1, search, status)}
+                      className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+                    >
+                      Previous
+                    </Link>
+                  )}
+                  <span className="px-2 text-sm">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  {currentPage < totalPages && (
+                    <Link
+                      href={buildPageUrl(currentPage + 1, search, status)}
+                      className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+                    >
+                      Next
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+===== app\protected\members\[id]\page.tsx =====
+
+
+===== app\protected\members\member-actions.ts =====
+
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function redirectWithMessage(
+  type: "success" | "error",
+  message: string
+): never {
+  redirect(`/protected/members?${type}=${encodeURIComponent(message)}`);
+}
+
+async function getAdminClient() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+
+  if (error || !data?.claims) {
+    redirect("/auth/login");
+  }
+
+  return supabase;
+}
+
+export async function updateMemberStatusAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const newStatus = String(formData.get("new_status") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 500);
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (!["active", "suspended", "rejected"].includes(newStatus)) {
+    redirectWithMessage("error", "Invalid membership status.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_status",
+    {
+      p_member_id: memberId,
+      p_new_status: newStatus,
+      p_note: note || null,
+    }
+  );
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || data.success !== true) {
+    redirectWithMessage(
+      "error",
+      data?.message || "The membership status could not be updated."
+    );
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage(
+    "success",
+    `Membership status changed to ${newStatus}.`
+  );
+}
+
+export async function renewMemberAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc("renew_membership", {
+    p_member_id: memberId,
+  });
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || (Array.isArray(data) && data.length === 0)) {
+    redirectWithMessage("error", "The membership could not be renewed.");
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage("success", "Membership renewed for 12 months.");
+}
+
+export async function updateMemberNotesAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const notes = String(formData.get("internal_notes") ?? "").trim();
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (notes.length > 5000) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        "Notes must not exceed 5,000 characters."
+      )}`
+    );
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_notes",
+    {
+      p_member_id: memberId,
+      p_notes: notes || null,
+    }
+  );
+
+  if (error) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        error.message
+      )}`
+    );
+  }
+
+  if (!data || data.success !== true) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        data?.message || "Unable to save notes."
+      )}`
+    );
+  }
+
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected/members");
+
+  redirect(
+    `/protected/members/${memberId}?success=${encodeURIComponent(
+      "Administrative notes saved successfully."
+    )}`
+  );
+}
+
+
+===== app\member\page.tsx =====
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { MemberPortal } from "@/components/member-portal";
+import { MemberProfileEditor } from "@/components/member-profile-editor";
+
+export const instant = false;
+
+type Member = {
+  id: string;
+  membership_number: string | null;
+  status: string;
+  joined_at: string | null;
+  expires_at: string | null;
+};
+
+type Transaction = {
+  id: string;
+  transaction_type: string;
+  direction: string;
+  amount: number;
+  currency: string;
+  category: string | null;
+  description: string | null;
+  payment_method: string | null;
+  reference_number: string | null;
+  transaction_date: string;
+  membership_period_start: string | null;
+  membership_period_end: string | null;
+};
+
+type Registration = {
+  id: string;
+  event_id: string;
+  registration_status: string;
+  registered_at: string;
+};
+
+type Event = {
+  id: string;
+  title_fr: string;
+  title_en: string | null;
+  location_fr: string | null;
+  location_en: string | null;
+  start_date: string;
+  end_date: string | null;
+  status: string;
+};
+
+type ProjectAssignment = {
+  id: string;
+  project_id: string;
+  project_role: string | null;
+  assigned_at: string;
+};
+
+type Project = {
+  id: string;
+  title_fr: string;
+  title_en: string | null;
+  status: string;
+  priority: string | null;
+  start_date: string | null;
+  deadline: string | null;
+};
+
+type Notification = {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  href: string | null;
+  is_read: boolean;
+  created_at: string;
+};
+
+export default async function MemberPage() {
+  await connection();
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) redirect("/auth/login?next=/member");
+
+  const [memberResponse, profileResponse, notificationResponse] = await Promise.all([
+    supabase
+      .from("members")
+      .select("id, membership_number, status, joined_at, expires_at")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("full_name, phone, avatar_url")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("notifications")
+      .select("id, type, title, message, href, is_read, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(5),
+  ]);
+
+  const member = memberResponse.data as Member | null;
+  const profile = profileResponse.data;
+  const notifications = (notificationResponse.data ?? []) as Notification[];
+
+  let transactions: Transaction[] = [];
+  let registrations: Registration[] = [];
+  let events: Event[] = [];
+  let assignments: ProjectAssignment[] = [];
+  let projects: Project[] = [];
+
+  if (member) {
+    const [transactionResponse, registrationResponse, assignmentResponse] = await Promise.all([
+      supabase
+        .from("financial_transactions")
+        .select("id, transaction_type, direction, amount, currency, category, description, payment_method, reference_number, transaction_date, membership_period_start, membership_period_end")
+        .eq("member_id", member.id)
+        .order("transaction_date", { ascending: false })
+        .limit(10),
+      supabase
+        .from("event_registrations")
+        .select("id, event_id, registration_status, registered_at")
+        .eq("user_id", user.id)
+        .order("registered_at", { ascending: false })
+        .limit(10),
+      supabase
+        .from("project_members")
+        .select("id, project_id, project_role, assigned_at")
+        .eq("member_id", member.id)
+        .order("assigned_at", { ascending: false })
+        .limit(10),
+    ]);
+
+    transactions = (transactionResponse.data ?? []) as Transaction[];
+    registrations = (registrationResponse.data ?? []) as Registration[];
+    assignments = (assignmentResponse.data ?? []) as ProjectAssignment[];
+
+    const eventIds = [...new Set(registrations.map((item) => item.event_id))];
+    const projectIds = [...new Set(assignments.map((item) => item.project_id))];
+
+    const [eventResponse, projectResponse] = await Promise.all([
+      eventIds.length
+        ? supabase
+            .from("events")
+            .select("id, title_fr, title_en, location_fr, location_en, start_date, end_date, status")
+            .in("id", eventIds)
+        : Promise.resolve({ data: [] as Event[] }),
+      projectIds.length
+        ? supabase
+            .from("projects")
+            .select("id, title_fr, title_en, status, priority, start_date, deadline")
+            .in("id", projectIds)
+        : Promise.resolve({ data: [] as Project[] }),
+    ]);
+
+    events = (eventResponse.data ?? []) as Event[];
+    projects = (projectResponse.data ?? []) as Project[];
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-7">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#B68D38]">CTGC Â· Espace membre</p>
+            <h1 className="mt-2 text-3xl font-black tracking-tight text-[#10233F]">Mon espace</h1>
+            <p className="mt-1 text-sm text-slate-600">Bienvenue{profile?.full_name ? `, ${profile.full_name}` : ""}. Retrouvez ici vos informations et votre activitÃ© CTGC.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/member/media" className="rounded-lg border border-[#B68D38] bg-white px-4 py-2 text-sm font-semibold text-[#10233F] hover:bg-amber-50">Media Hub</Link>
+            <Link href="/account" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">ParamÃ¨tres du compte</Link>
+            <Link href="/" className="rounded-lg bg-[#10233F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1b3b63]">Site CTGC</Link>
+          </div>
+        </div>
+
+        {!member ? (
+          <section className="rounded-2xl border border-amber-200 bg-white p-8 shadow-sm">
+            <h2 className="text-xl font-bold text-[#10233F]">Aucune adhÃ©sion associÃ©e Ã  ce compte</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Votre compte est bien connectÃ©, mais aucun dossier membre nâ€™est actuellement liÃ© Ã  celui-ci. Si votre candidature a Ã©tÃ© acceptÃ©e rÃ©cemment, contactez le secrÃ©tariat CTGC pour vÃ©rifier le rattachement du compte.</p>
+            <Link href="/membership" className="mt-5 inline-flex rounded-lg bg-[#10233F] px-4 py-2.5 text-sm font-semibold text-white">DÃ©couvrir lâ€™adhÃ©sion</Link>
+          </section>
+        ) : (
+          <>
+          <MemberPortal
+            member={member}
+            fullName={profile?.full_name ?? user.user_metadata?.full_name ?? user.email ?? "Membre CTGC"}
+            email={user.email ?? ""}
+            phone={profile?.phone ?? null}
+            transactions={transactions}
+            registrations={registrations}
+            events={events}
+            assignments={assignments}
+            projects={projects}
+            notifications={notifications}
+          />
+          <MemberProfileEditor
+            fullName={profile?.full_name ?? user.user_metadata?.full_name ?? user.email ?? "Membre CTGC"}
+            phone={profile?.phone ?? null}
+          />
+        </>
+        )}
+      </div>
+    </main>
+  );
+}
+
+
+
+===== app\protected\members\page.tsx =====
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import {
+  renewMemberAction,
+  updateMemberStatusAction,
+} from "./member-actions";
+
+export const instant = false;
+
+type Member = {
+  id: string;
+  user_id: string;
+  membership_number: string | null;
+  status: "pending" | "active" | "suspended" | "expired" | "rejected";
+  joined_at: string | null;
+  expires_at: string | null;
+  internal_notes: string | null;
+  created_at: string;
+  updated_at: string;
+  full_name: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  email: string | null;
+};
+
+type SearchResponse = {
+  success: boolean;
+  total: number;
+  limit: number;
+  offset: number;
+  members: Member[];
+  message?: string;
+};
+
+type PageProps = {
+  searchParams: Promise<{
+    search?: string;
+    status?: string;
+    page?: string;
+    success?: string;
+    error?: string;
+  }>;
+};
+
+const PAGE_SIZE = 15;
+
+const statuses = [
+  "active",
+  "pending",
+  "suspended",
+  "expired",
+  "rejected",
+] as const;
+
+type MemberStatus = (typeof statuses)[number];
+
+const statusLabels: Record<MemberStatus, string> = {
+  active: "Active",
+  pending: "Pending",
+  suspended: "Suspended",
+  expired: "Expired",
+  rejected: "Rejected",
+};
+
+const statusStyles: Record<MemberStatus, string> = {
+  active: "bg-green-100 text-green-800",
+  pending: "bg-yellow-100 text-yellow-800",
+  suspended: "bg-red-100 text-red-800",
+  expired: "bg-gray-100 text-gray-700",
+  rejected: "bg-gray-100 text-gray-700",
+};
+
+function isMemberStatus(value: string): value is MemberStatus {
+  return statuses.includes(value as MemberStatus);
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "â€”";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "â€”";
+
+  return new Intl.DateTimeFormat("fr-TN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function buildPageUrl(page: number, search: string, status: string) {
+  const params = new URLSearchParams();
+  if (search) params.set("search", search);
+  if (status) params.set("status", status);
+  params.set("page", String(page));
+  return `/protected/members?${params.toString()}`;
+}
+
+export default async function MembersPage({ searchParams }: PageProps) {
+  const params = await searchParams;
+
+  const search = params.search?.trim().slice(0, 200) ?? "";
+  const status =
+    params.status && isMemberStatus(params.status) ? params.status : "";
+
+  const parsedPage = Number(params.page ?? "1");
+  const requestedPage =
+    Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const offset = (requestedPage - 1) * PAGE_SIZE;
+
+  const supabase = await createClient();
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+
+  if (claimsError || !claimsData?.claims) {
+    redirect("/auth/login");
+  }
+
+  const { data, error } = await supabase.rpc("admin_search_members", {
+    p_search: search || null,
+    p_status: status || null,
+    p_limit: PAGE_SIZE,
+    p_offset: offset,
+  });
+
+  const result = data as SearchResponse | null;
+  const rpcFailed = !error && result?.success === false;
+  const errorMessage =
+    error?.message ||
+    (rpcFailed
+      ? result?.message || "The membership search could not be completed."
+      : "");
+
+  const members =
+    !errorMessage && Array.isArray(result?.members) ? result.members : [];
+
+  const parsedTotal = Number(result?.total ?? 0);
+  const total =
+    Number.isFinite(parsedTotal) && parsedTotal > 0
+      ? Math.floor(parsedTotal)
+      : 0;
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(requestedPage, totalPages);
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm text-muted-foreground">CTGC Administration</p>
+          <h1 className="text-3xl font-bold tracking-tight">
+            Membership Management
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Manage member accounts, membership numbers and membership status.
+          </p>
+        </div>
+        <Link
+          href="/protected"
+          className="text-sm font-medium text-primary hover:underline"
+        >
+          Back to Dashboard
+        </Link>
+      </div>
+
+      {params.success && (
+        <div className="rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-800" role="status">
+          {params.success}
+        </div>
+      )}
+      {params.error && (
+        <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800" role="alert">
+          {params.error}
+        </div>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Total Members</p>
+          <p className="mt-2 text-3xl font-bold">{total}</p>
+        </div>
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Current Filter</p>
+          <p className="mt-2 text-xl font-semibold">
+            {status ? statusLabels[status] : "All statuses"}
+          </p>
+        </div>
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Current Page</p>
+          <p className="mt-2 text-3xl font-bold">
+            {currentPage} / {totalPages}
+          </p>
+        </div>
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Displayed Members</p>
+          <p className="mt-2 text-3xl font-bold">{members.length}</p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border bg-card p-5">
+        <h2 className="mb-4 text-lg font-semibold">Search and Filter</h2>
+        <form
+          action="/protected/members"
+          method="GET"
+          className="grid gap-4 md:grid-cols-[1fr_220px_auto_auto]"
+        >
+          <input
+            type="search"
+            name="search"
+            defaultValue={search}
+            maxLength={200}
+            placeholder="Name, email, phone or membership number..."
+            className="h-10 rounded-md border bg-background px-3 text-sm"
+          />
+          <select
+            name="status"
+            defaultValue={status}
+            className="h-10 rounded-md border bg-background px-3 text-sm"
+          >
+            <option value="">All statuses</option>
+            {statuses.map((item) => (
+              <option key={item} value={item}>
+                {statusLabels[item]}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className="h-10 rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90"
+          >
+            Search
+          </button>
+          <Link
+            href="/protected/members"
+            className="flex h-10 items-center justify-center rounded-md border px-5 text-sm font-medium hover:bg-muted"
+          >
+            Clear
+          </Link>
+        </form>
+      </div>
+
+      {errorMessage ? (
+        <div className="rounded-xl border border-red-300 bg-red-50 p-5 text-sm text-red-800">
+          <p className="font-semibold">Unable to load memberships</p>
+          <p className="mt-2">{errorMessage}</p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <div className="flex items-center justify-between border-b p-5">
+            <div>
+              <h2 className="font-semibold">Members Directory</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {total} membership record{total === 1 ? "" : "s"} found
+              </p>
+            </div>
+          </div>
+
+          {members.length === 0 ? (
+            <div className="p-12 text-center">
+              <h3 className="font-semibold">No members found</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Try changing your search or status filter.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr>
+                      <th className="px-5 py-4 font-medium">Member</th>
+                      <th className="px-5 py-4 font-medium">Membership Number</th>
+                      <th className="px-5 py-4 font-medium">Status</th>
+                      <th className="px-5 py-4 font-medium">Joined</th>
+                      <th className="px-5 py-4 font-medium">Expires</th>
+                      <th className="min-w-[270px] px-5 py-4 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {members.map((member) => {
+                      const memberStatus = isMemberStatus(member.status)
+                        ? member.status
+                        : null;
+
+                      return (
+                        <tr key={member.id} className="align-top hover:bg-muted/30">
+                          <td className="px-5 py-4">
+                            <p className="font-medium">
+                              {member.full_name || "Unnamed member"}
+                            </p>
+                            <p className="mt-1 text-muted-foreground">
+                              {member.email || "No email"}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {member.phone || "No phone"}
+                            </p>
+                          </td>
+                          <td className="px-5 py-4 font-medium">
+                            {member.membership_number || "Not assigned"}
+                          </td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                                memberStatus
+                                  ? statusStyles[memberStatus]
+                                  : "bg-gray-100 text-gray-700"
+                              }`}
+                            >
+                              {memberStatus
+                                ? statusLabels[memberStatus]
+                                : member.status || "Unknown"}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4">{formatDate(member.joined_at)}</td>
+                          <td className="px-5 py-4">{formatDate(member.expires_at)}</td>
+                          <td className="px-5 py-4">
+                            <div className="space-y-3">
+                              <Link
+                                href={`/protected/members/${member.id}`}
+                                className="inline-flex rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
+                              >
+                               View Profile
+                              </Link>
+                                
+                              {memberStatus === "active" && (
+                                <form action={updateMemberStatusAction} className="space-y-2">
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <input type="hidden" name="new_status" value="suspended" />
+                                  <input
+                                    name="note"
+                                    maxLength={500}
+                                    placeholder="Reason (optional)"
+                                    className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                                    formNoValidate
+                                  >
+                                    Suspend
+                                  </button>
+                                </form>
+                              )}
+
+                              {memberStatus === "suspended" && (
+                                <form action={updateMemberStatusAction} className="space-y-2">
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <input type="hidden" name="new_status" value="active" />
+                                  <input
+                                    name="note"
+                                    maxLength={500}
+                                    placeholder="Reactivation note (optional)"
+                                    className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                                  >
+                                    Reactivate (12 months)
+                                  </button>
+                                </form>
+                              )}
+
+                              {memberStatus === "pending" && (
+                                <form action={updateMemberStatusAction} className="space-y-2">
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <input type="hidden" name="new_status" value="rejected" />
+                                  <input
+                                    name="note"
+                                    maxLength={500}
+                                    placeholder="Rejection reason (optional)"
+                                    className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                                  >
+                                    Reject membership
+                                  </button>
+                                </form>
+                              )}
+
+                              {(memberStatus === "active" || memberStatus === "expired") && (
+                                <form action={renewMemberAction}>
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                                  >
+                                    Renew for 12 months
+                                  </button>
+                                </form>
+                              )}
+
+                              {!["active", "pending", "suspended", "expired"].includes(memberStatus ?? "") && (
+                                <span className="text-xs text-muted-foreground">No available actions</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-col gap-3 border-t p-5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-muted-foreground">
+                  Showing {offset + 1}â€“{Math.min(offset + members.length, total)} of {total}
+                </p>
+                <div className="flex items-center gap-2">
+                  {currentPage > 1 && (
+                    <Link
+                      href={buildPageUrl(currentPage - 1, search, status)}
+                      className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+                    >
+                      Previous
+                    </Link>
+                  )}
+                  <span className="px-2 text-sm">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  {currentPage < totalPages && (
+                    <Link
+                      href={buildPageUrl(currentPage + 1, search, status)}
+                      className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+                    >
+                      Next
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+===== app\protected\members\[id]\page.tsx =====
+
+
+===== app\protected\members\member-actions.ts =====
+
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function redirectWithMessage(
+  type: "success" | "error",
+  message: string
+): never {
+  redirect(`/protected/members?${type}=${encodeURIComponent(message)}`);
+}
+
+async function getAdminClient() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+
+  if (error || !data?.claims) {
+    redirect("/auth/login");
+  }
+
+  return supabase;
+}
+
+export async function updateMemberStatusAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const newStatus = String(formData.get("new_status") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 500);
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (!["active", "suspended", "rejected"].includes(newStatus)) {
+    redirectWithMessage("error", "Invalid membership status.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_status",
+    {
+      p_member_id: memberId,
+      p_new_status: newStatus,
+      p_note: note || null,
+    }
+  );
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || data.success !== true) {
+    redirectWithMessage(
+      "error",
+      data?.message || "The membership status could not be updated."
+    );
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage(
+    "success",
+    `Membership status changed to ${newStatus}.`
+  );
+}
+
+export async function renewMemberAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc("renew_membership", {
+    p_member_id: memberId,
+  });
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || (Array.isArray(data) && data.length === 0)) {
+    redirectWithMessage("error", "The membership could not be renewed.");
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage("success", "Membership renewed for 12 months.");
+}
+
+export async function updateMemberNotesAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const notes = String(formData.get("internal_notes") ?? "").trim();
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (notes.length > 5000) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        "Notes must not exceed 5,000 characters."
+      )}`
+    );
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_notes",
+    {
+      p_member_id: memberId,
+      p_notes: notes || null,
+    }
+  );
+
+  if (error) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        error.message
+      )}`
+    );
+  }
+
+  if (!data || data.success !== true) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        data?.message || "Unable to save notes."
+      )}`
+    );
+  }
+
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected/members");
+
+  redirect(
+    `/protected/members/${memberId}?success=${encodeURIComponent(
+      "Administrative notes saved successfully."
+    )}`
+  );
+}
+
+
+===== app\member\page.tsx =====
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { MemberPortal } from "@/components/member-portal";
+import { MemberProfileEditor } from "@/components/member-profile-editor";
+
+export const instant = false;
+
+type Member = {
+  id: string;
+  membership_number: string | null;
+  status: string;
+  joined_at: string | null;
+  expires_at: string | null;
+};
+
+type Transaction = {
+  id: string;
+  transaction_type: string;
+  direction: string;
+  amount: number;
+  currency: string;
+  category: string | null;
+  description: string | null;
+  payment_method: string | null;
+  reference_number: string | null;
+  transaction_date: string;
+  membership_period_start: string | null;
+  membership_period_end: string | null;
+};
+
+type Registration = {
+  id: string;
+  event_id: string;
+  registration_status: string;
+  registered_at: string;
+};
+
+type Event = {
+  id: string;
+  title_fr: string;
+  title_en: string | null;
+  location_fr: string | null;
+  location_en: string | null;
+  start_date: string;
+  end_date: string | null;
+  status: string;
+};
+
+type ProjectAssignment = {
+  id: string;
+  project_id: string;
+  project_role: string | null;
+  assigned_at: string;
+};
+
+type Project = {
+  id: string;
+  title_fr: string;
+  title_en: string | null;
+  status: string;
+  priority: string | null;
+  start_date: string | null;
+  deadline: string | null;
+};
+
+type Notification = {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  href: string | null;
+  is_read: boolean;
+  created_at: string;
+};
+
+export default async function MemberPage() {
+  await connection();
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) redirect("/auth/login?next=/member");
+
+  const [memberResponse, profileResponse, notificationResponse] = await Promise.all([
+    supabase
+      .from("members")
+      .select("id, membership_number, status, joined_at, expires_at")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("full_name, phone, avatar_url")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("notifications")
+      .select("id, type, title, message, href, is_read, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(5),
+  ]);
+
+  const member = memberResponse.data as Member | null;
+  const profile = profileResponse.data;
+  const notifications = (notificationResponse.data ?? []) as Notification[];
+
+  let transactions: Transaction[] = [];
+  let registrations: Registration[] = [];
+  let events: Event[] = [];
+  let assignments: ProjectAssignment[] = [];
+  let projects: Project[] = [];
+
+  if (member) {
+    const [transactionResponse, registrationResponse, assignmentResponse] = await Promise.all([
+      supabase
+        .from("financial_transactions")
+        .select("id, transaction_type, direction, amount, currency, category, description, payment_method, reference_number, transaction_date, membership_period_start, membership_period_end")
+        .eq("member_id", member.id)
+        .order("transaction_date", { ascending: false })
+        .limit(10),
+      supabase
+        .from("event_registrations")
+        .select("id, event_id, registration_status, registered_at")
+        .eq("user_id", user.id)
+        .order("registered_at", { ascending: false })
+        .limit(10),
+      supabase
+        .from("project_members")
+        .select("id, project_id, project_role, assigned_at")
+        .eq("member_id", member.id)
+        .order("assigned_at", { ascending: false })
+        .limit(10),
+    ]);
+
+    transactions = (transactionResponse.data ?? []) as Transaction[];
+    registrations = (registrationResponse.data ?? []) as Registration[];
+    assignments = (assignmentResponse.data ?? []) as ProjectAssignment[];
+
+    const eventIds = [...new Set(registrations.map((item) => item.event_id))];
+    const projectIds = [...new Set(assignments.map((item) => item.project_id))];
+
+    const [eventResponse, projectResponse] = await Promise.all([
+      eventIds.length
+        ? supabase
+            .from("events")
+            .select("id, title_fr, title_en, location_fr, location_en, start_date, end_date, status")
+            .in("id", eventIds)
+        : Promise.resolve({ data: [] as Event[] }),
+      projectIds.length
+        ? supabase
+            .from("projects")
+            .select("id, title_fr, title_en, status, priority, start_date, deadline")
+            .in("id", projectIds)
+        : Promise.resolve({ data: [] as Project[] }),
+    ]);
+
+    events = (eventResponse.data ?? []) as Event[];
+    projects = (projectResponse.data ?? []) as Project[];
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-7">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#B68D38]">CTGC Â· Espace membre</p>
+            <h1 className="mt-2 text-3xl font-black tracking-tight text-[#10233F]">Mon espace</h1>
+            <p className="mt-1 text-sm text-slate-600">Bienvenue{profile?.full_name ? `, ${profile.full_name}` : ""}. Retrouvez ici vos informations et votre activitÃ© CTGC.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/member/media" className="rounded-lg border border-[#B68D38] bg-white px-4 py-2 text-sm font-semibold text-[#10233F] hover:bg-amber-50">Media Hub</Link>
+            <Link href="/account" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">ParamÃ¨tres du compte</Link>
+            <Link href="/" className="rounded-lg bg-[#10233F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1b3b63]">Site CTGC</Link>
+          </div>
+        </div>
+
+        {!member ? (
+          <section className="rounded-2xl border border-amber-200 bg-white p-8 shadow-sm">
+            <h2 className="text-xl font-bold text-[#10233F]">Aucune adhÃ©sion associÃ©e Ã  ce compte</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Votre compte est bien connectÃ©, mais aucun dossier membre nâ€™est actuellement liÃ© Ã  celui-ci. Si votre candidature a Ã©tÃ© acceptÃ©e rÃ©cemment, contactez le secrÃ©tariat CTGC pour vÃ©rifier le rattachement du compte.</p>
+            <Link href="/membership" className="mt-5 inline-flex rounded-lg bg-[#10233F] px-4 py-2.5 text-sm font-semibold text-white">DÃ©couvrir lâ€™adhÃ©sion</Link>
+          </section>
+        ) : (
+          <>
+          <MemberPortal
+            member={member}
+            fullName={profile?.full_name ?? user.user_metadata?.full_name ?? user.email ?? "Membre CTGC"}
+            email={user.email ?? ""}
+            phone={profile?.phone ?? null}
+            transactions={transactions}
+            registrations={registrations}
+            events={events}
+            assignments={assignments}
+            projects={projects}
+            notifications={notifications}
+          />
+          <MemberProfileEditor
+            fullName={profile?.full_name ?? user.user_metadata?.full_name ?? user.email ?? "Membre CTGC"}
+            phone={profile?.phone ?? null}
+          />
+        </>
+        )}
+      </div>
+    </main>
+  );
+}
+

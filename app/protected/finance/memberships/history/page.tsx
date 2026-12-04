@@ -20,9 +20,12 @@ type Payment = {
   payment_method: string | null;
   reference_number: string | null;
   transaction_date: string;
-  period_start: string;
-  period_end: string;
+  period_start: string | null;
+  period_end: string | null;
   description: string | null;
+  verification_status: string | null;
+  category: string | null;
+  recorded_by: string | null;
   recorded_at: string;
 };
 
@@ -40,7 +43,29 @@ type History = {
 
 function formatDate(value: string | null) {
   if (!value) return "—";
-  return new Date(value + "T00:00:00").toLocaleDateString("fr-TN");
+
+  const date = new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? `${value}T00:00:00`
+      : value
+  );
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleDateString("fr-TN");
+}
+
+function formatDateTime(value: string | null) {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleString("fr-TN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 }
 
 function formatAmount(amount: number, currency: string) {
@@ -57,6 +82,52 @@ function getReceiptReference(payment: Payment) {
 
   const compactId = payment.id.replaceAll("-", "").toUpperCase();
   return `CTGC-${compactId.slice(0, 12)}`;
+}
+
+function getPaymentStatus(status: string | null) {
+  switch (status) {
+    case "confirmed":
+      return {
+        label: "Payment confirmed",
+        description: "This payment has been confirmed in CTGC financial records.",
+        badge: "bg-green-100 text-green-800",
+      };
+
+    case "pending":
+      return {
+        label: "Pending verification",
+        description: "This payment has not yet been confirmed.",
+        badge: "bg-amber-100 text-amber-800",
+      };
+
+    case "rejected":
+      return {
+        label: "Payment rejected",
+        description: "This payment was rejected and is not counted as confirmed income.",
+        badge: "bg-red-100 text-red-800",
+      };
+
+    case "refunded":
+      return {
+        label: "Payment refunded",
+        description: "This payment has been marked as refunded.",
+        badge: "bg-purple-100 text-purple-800",
+      };
+
+    case "not_applicable":
+      return {
+        label: "Recorded",
+        description: "No payment verification status applies to this transaction.",
+        badge: "bg-slate-100 text-slate-700",
+      };
+
+    default:
+      return {
+        label: "Status unavailable",
+        description: "The transaction verification status is not available.",
+        badge: "bg-slate-100 text-slate-700",
+      };
+  }
 }
 
 export default async function MembershipPaymentHistoryPage({
@@ -126,6 +197,18 @@ export default async function MembershipPaymentHistoryPage({
   const member = history.member;
   const payments = history.payments ?? [];
 
+  const confirmedTotal = payments
+    .filter((payment) => payment.verification_status === "confirmed")
+    .reduce((total, payment) => total + Number(payment.amount || 0), 0);
+
+  const pendingCount = payments.filter(
+    (payment) => payment.verification_status === "pending"
+  ).length;
+
+  const confirmedCount = payments.filter(
+    (payment) => payment.verification_status === "confirmed"
+  ).length;
+
   return (
     <div className="space-y-7">
       <style>{`
@@ -175,7 +258,7 @@ export default async function MembershipPaymentHistoryPage({
         </p>
         <h1 className="mt-1 text-3xl font-bold">Payment History</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Membership payments and printable receipts.
+          Membership payments, verification records and printable receipts.
         </p>
       </div>
 
@@ -192,27 +275,46 @@ export default async function MembershipPaymentHistoryPage({
           </div>
         </div>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <p className="text-xs text-muted-foreground">Member status</p>
             <p className="mt-1 font-semibold capitalize">{member.status}</p>
           </div>
+
           <div>
             <p className="text-xs text-muted-foreground">Membership expiry</p>
             <p className="mt-1 font-semibold">
               {formatDate(member.expires_at)}
             </p>
           </div>
+
           <div>
-            <p className="text-xs text-muted-foreground">Recorded payments</p>
-            <p className="mt-1 font-semibold">{payments.length}</p>
+            <p className="text-xs text-muted-foreground">Confirmed payments</p>
+            <p className="mt-1 font-semibold">{confirmedCount}</p>
+          </div>
+
+          <div>
+            <p className="text-xs text-muted-foreground">Confirmed amount</p>
+            <p className="mt-1 font-semibold">
+              {formatAmount(confirmedTotal, "TND")}
+            </p>
           </div>
         </div>
+
+        {pendingCount > 0 && (
+          <div className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            {pendingCount} payment{pendingCount > 1 ? "s are" : " is"} still
+            pending verification and excluded from the confirmed amount.
+          </div>
+        )}
       </section>
 
       <div className="flex items-center gap-3">
         <Wallet className="h-5 w-5 text-amber-600" />
         <h2 className="text-xl font-bold">Payment records</h2>
+        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">
+          {payments.length}
+        </span>
       </div>
 
       {payments.length === 0 ? (
@@ -224,6 +326,11 @@ export default async function MembershipPaymentHistoryPage({
         <div className="space-y-6">
           {payments.map((payment) => {
             const receiptReference = getReceiptReference(payment);
+            const paymentStatus = getPaymentStatus(
+              payment.verification_status
+            );
+            const isConfirmed =
+              payment.verification_status === "confirmed";
 
             return (
               <article
@@ -243,9 +350,11 @@ export default async function MembershipPaymentHistoryPage({
                           Official finance record
                         </span>
                       </div>
+
                       <h3 className="mt-4 text-2xl font-bold">
-                        PAYMENT RECEIPT
+                        {isConfirmed ? "PAYMENT RECEIPT" : "PAYMENT RECORD"}
                       </h3>
+
                       <p className="mt-1 text-sm text-gray-500">
                         Club Tunisien du Génie Civil
                       </p>
@@ -253,13 +362,13 @@ export default async function MembershipPaymentHistoryPage({
 
                     <div className="sm:text-right">
                       <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                        Receipt reference
+                        Transaction reference
                       </p>
                       <p className="mt-1 break-all font-mono text-sm font-bold text-slate-900">
                         {receiptReference}
                       </p>
                       <p className="mt-2 text-xs text-gray-500">
-                        Issued: {formatDate(payment.transaction_date)}
+                        Transaction date: {formatDate(payment.transaction_date)}
                       </p>
                     </div>
                   </div>
@@ -267,7 +376,7 @@ export default async function MembershipPaymentHistoryPage({
                   <div className="grid gap-6 py-6 sm:grid-cols-2">
                     <div>
                       <p className="text-xs uppercase tracking-wider text-gray-500">
-                        Received from
+                        Member
                       </p>
                       <p className="mt-1 font-bold">{member.full_name}</p>
                       <p className="text-sm text-gray-600">
@@ -289,10 +398,10 @@ export default async function MembershipPaymentHistoryPage({
                         Description
                       </p>
                       <p className="mt-1 font-semibold">
-                        Annual CTGC membership fee
+                        Membership fee
                       </p>
                       <p className="text-sm text-gray-600">
-                        {payment.description || "Membership fee"}
+                        {payment.description || "Annual CTGC membership fee"}
                       </p>
                     </div>
 
@@ -305,12 +414,30 @@ export default async function MembershipPaymentHistoryPage({
                         {formatDate(payment.period_end)}
                       </p>
                     </div>
+
+                    <div>
+                      <p className="text-xs uppercase tracking-wider text-gray-500">
+                        Payment reference
+                      </p>
+                      <p className="mt-1 break-all font-mono text-sm font-semibold">
+                        {payment.reference_number || "Not provided"}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-xs uppercase tracking-wider text-gray-500">
+                        Category
+                      </p>
+                      <p className="mt-1 font-semibold">
+                        {(payment.category || "Membership fee").replaceAll("_", " ")}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex flex-col justify-between gap-4 rounded-lg border border-amber-200 bg-amber-50 p-5 sm:flex-row sm:items-center">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-                        Amount received
+                        {isConfirmed ? "Amount received" : "Transaction amount"}
                       </p>
                       <p className="mt-1 text-3xl font-black text-slate-950">
                         {formatAmount(
@@ -319,12 +446,15 @@ export default async function MembershipPaymentHistoryPage({
                         )}
                       </p>
                     </div>
+
                     <div className="sm:text-right">
-                      <span className="inline-flex items-center rounded-full bg-green-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-green-800">
-                        Payment recorded
+                      <span
+                        className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider ${paymentStatus.badge}`}
+                      >
+                        {paymentStatus.label}
                       </span>
-                      <p className="mt-2 text-xs text-gray-500">
-                        Transaction verified in CTGC records
+                      <p className="mt-2 max-w-xs text-xs text-gray-600 sm:ml-auto">
+                        {paymentStatus.description}
                       </p>
                     </div>
                   </div>
@@ -336,8 +466,9 @@ export default async function MembershipPaymentHistoryPage({
                         {payment.id}
                       </span>
                     </p>
+
                     <p className="sm:text-right">
-                      Recorded: {formatDate(payment.recorded_at)}
+                      Recorded: {formatDateTime(payment.recorded_at)}
                     </p>
                   </div>
 
@@ -345,9 +476,13 @@ export default async function MembershipPaymentHistoryPage({
                     <p className="font-semibold text-slate-800">
                       CTGC — Club Tunisien du Génie Civil
                     </p>
-                    <p>Computer-generated payment record.</p>
                     <p>
-                      This receipt is not a digitally signed certificate.
+                      {isConfirmed
+                        ? "Computer-generated payment receipt."
+                        : "Computer-generated transaction record."}
+                    </p>
+                    <p>
+                      This document is not a digitally signed certificate.
                     </p>
                   </div>
                 </div>

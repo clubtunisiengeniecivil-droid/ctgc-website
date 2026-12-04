@@ -1,0 +1,211 @@
+﻿"use client";
+
+import { useState, useTransition } from "react";
+import { CheckCircle2, Pencil, X } from "lucide-react";
+import { updateMemberProfile } from "@/app/member/actions";
+import { useLanguage } from "@/components/i18n/language-provider";
+
+type Props = {
+  fullName: string;
+  phone: string | null;
+};
+
+const translations = {
+  fr: {
+    title: "Modifier mes informations",
+    description: "Maintenez vos coordonnées à jour auprès du CTGC.",
+    name: "Nom complet",
+    phone: "Téléphone",
+    save: "Enregistrer les modifications",
+    saving: "Enregistrement...",
+    edit: "Modifier mon profil",
+    cancel: "Annuler",
+    success: "Votre profil a été mis à jour.",
+    invalid_name: "Le nom doit contenir entre 2 et 100 caractères.",
+    invalid_phone: "Le numéro de téléphone est trop long.",
+    unauthorized: "Votre session a expiré. Veuillez vous reconnecter.",
+    save_failed: "Impossible d'enregistrer les modifications. Réessayez.",
+    profile_not_found: "Profil introuvable. Contactez le secrétariat CTGC.",
+  },
+  en: {
+    title: "Edit my information",
+    description: "Keep your contact information up to date with CTGC.",
+    name: "Full name",
+    phone: "Phone number",
+    save: "Save changes",
+    saving: "Saving...",
+    edit: "Edit my profile",
+    cancel: "Cancel",
+    success: "Your profile has been updated.",
+    invalid_name: "Name must contain between 2 and 100 characters.",
+    invalid_phone: "The phone number is too long.",
+    unauthorized: "Your session expired. Please sign in again.",
+    save_failed: "Unable to save your changes. Please try again.",
+    profile_not_found: "Profile not found. Contact the CTGC secretariat.",
+  },
+  ar: {
+    title: "تعديل معلوماتي",
+    description: "حافظ على تحديث معلومات الاتصال الخاصة بك لدى النادي.",
+    name: "الاسم الكامل",
+    phone: "رقم الهاتف",
+    save: "حفظ التغييرات",
+    saving: "جارٍ الحفظ...",
+    edit: "تعديل ملفي الشخصي",
+    cancel: "إلغاء",
+    success: "تم تحديث ملفك الشخصي بنجاح.",
+    invalid_name: "يجب أن يتراوح الاسم بين حرفين و100 حرف.",
+    invalid_phone: "رقم الهاتف طويل جدًا.",
+    unauthorized: "انتهت جلستك. يرجى تسجيل الدخول مجددًا.",
+    save_failed: "تعذر حفظ التغييرات. حاول مرة أخرى.",
+    profile_not_found: "الملف الشخصي غير موجود. يرجى الاتصال بإدارة النادي.",
+  },
+};
+
+export function MemberProfileEditor({ fullName, phone }: Props) {
+  const { language } = useLanguage();
+  const lang = language === "en" || language === "ar" ? language : "fr";
+  const t = translations[lang];
+  const rtl = lang === "ar";
+
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(fullName);
+  const [phoneValue, setPhoneValue] = useState(phone ?? "");
+  const [message, setMessage] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [isPending, startTransition] = useTransition();
+
+  function cancelEditing() {
+    setName(fullName);
+    setPhoneValue(phone ?? "");
+    setMessage("");
+    setSaved(false);
+    setEditing(false);
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    setSaved(false);
+
+    const formData = new FormData();
+    formData.set("full_name", name);
+    formData.set("phone", phoneValue);
+
+    startTransition(async () => {
+      const result = await updateMemberProfile(formData);
+
+      if (!result.success) {
+        setMessage(
+          result.error && result.error in t
+            ? t[result.error as keyof typeof t]
+            : t.save_failed,
+        );
+        return;
+      }
+
+      setName(result.fullName ?? name);
+      setPhoneValue(result.phone ?? "");
+      setSaved(true);
+      setEditing(false);
+    });
+  }
+
+  return (
+    <section
+      dir={rtl ? "rtl" : "ltr"}
+      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-bold text-[#10233F]">{t.title}</h2>
+          <p className="mt-1 text-sm text-slate-500">{t.description}</p>
+        </div>
+
+        {!editing && (
+          <button
+            type="button"
+            onClick={() => {
+              setMessage("");
+              setSaved(false);
+              setEditing(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#D8C18F] px-3 py-2 text-sm font-semibold text-[#10233F] transition hover:bg-amber-50"
+          >
+            <Pencil className="h-4 w-4" />
+            {t.edit}
+          </button>
+        )}
+      </div>
+
+      {saved && (
+        <div role="status" className="mt-4 flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {t.success}
+        </div>
+      )}
+
+      {editing && (
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <div>
+            <label htmlFor="member-profile-name" className="mb-1.5 block text-sm font-semibold text-slate-700">
+              {t.name}
+            </label>
+            <input
+              id="member-profile-name"
+              name="full_name"
+              type="text"
+              autoComplete="name"
+              required
+              minLength={2}
+              maxLength={100}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#B68D38] focus:ring-2 focus:ring-amber-100"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="member-profile-phone" className="mb-1.5 block text-sm font-semibold text-slate-700">
+              {t.phone}
+            </label>
+            <input
+              id="member-profile-phone"
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              maxLength={30}
+              value={phoneValue}
+              onChange={(event) => setPhoneValue(event.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#B68D38] focus:ring-2 focus:ring-amber-100"
+            />
+          </div>
+
+          {message && (
+            <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              {message}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={isPending}
+              className="rounded-xl bg-[#10233F] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1b3b63] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isPending ? t.saving : t.save}
+            </button>
+            <button
+              type="button"
+              onClick={cancelEditing}
+              disabled={isPending}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <X className="h-4 w-4" />
+              {t.cancel}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}

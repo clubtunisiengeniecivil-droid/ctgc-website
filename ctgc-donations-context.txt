@@ -1,0 +1,1195 @@
+﻿===== CTGC PROJECT CONTEXT =====
+
+===== FILE: app/layout.tsx =====
+
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { Geist } from "next/font/google";
+import { ThemeProvider } from "next-themes";
+import { LanguageProvider } from "@/components/i18n/language-provider";
+import "./globals.css";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  display: "swap",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  metadataBase: new URL("https://ctgc.tn"),
+
+  applicationName: "CTGC",
+
+  title: {
+    default: "CTGC â€” Club Tunisien du GÃ©nie Civil",
+    template: "%s | CTGC",
+  },
+
+  description:
+    "DÃ©couvrez le Club Tunisien du GÃ©nie Civil (CTGC), une organisation indÃ©pendante dÃ©diÃ©e au gÃ©nie civil, Ã  la formation technique, aux Ã©vÃ©nements, aux partenariats et au dÃ©veloppement professionnel.",
+
+  keywords: [
+    "CTGC",
+    "Club Tunisien du GÃ©nie Civil",
+    "GÃ©nie Civil Tunisie",
+    "Civil Engineering Tunisia",
+    "Formation gÃ©nie civil",
+    "IngÃ©nierie",
+    "Construction",
+    "Ã‰vÃ©nements gÃ©nie civil",
+    "Ã‰tudiants gÃ©nie civil",
+    "Professionnels gÃ©nie civil",
+  ],
+
+  authors: [
+    {
+      name: "Club Tunisien du GÃ©nie Civil",
+      url: "https://ctgc.tn",
+    },
+  ],
+
+  creator: "Club Tunisien du GÃ©nie Civil",
+  publisher: "Club Tunisien du GÃ©nie Civil",
+
+  category: "Education",
+
+  referrer: "origin-when-cross-origin",
+
+  formatDetection: {
+    email: true,
+    telephone: false,
+    address: false,
+  },
+
+  openGraph: {
+    title: "CTGC â€” Club Tunisien du GÃ©nie Civil",
+    description:
+      "La plateforme officielle du Club Tunisien du GÃ©nie Civil. DÃ©couvrez nos dÃ©partements, activitÃ©s, formations, Ã©vÃ©nements et opportunitÃ©s.",
+    url: "https://ctgc.tn",
+    siteName: "Club Tunisien du GÃ©nie Civil",
+    locale: "fr_TN",
+    alternateLocale: ["en_US", "ar_TN"],
+    type: "website",
+    images: [
+      {
+        url: "/opengraph-image.png",
+        alt: "Club Tunisien du GÃ©nie Civil â€” CTGC",
+      },
+    ],
+  },
+
+  twitter: {
+    card: "summary_large_image",
+    title: "CTGC â€” Club Tunisien du GÃ©nie Civil",
+    description:
+      "La plateforme officielle du Club Tunisien du GÃ©nie Civil.",
+    images: ["/opengraph-image.png"],
+  },
+
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: ReactNode;
+}>) {
+  return (
+    <html lang="fr" dir="ltr" suppressHydrationWarning>
+      <body
+        className={`${geistSans.variable} ${geistSans.className} antialiased`}
+      >
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+          scriptProps={{ suppressHydrationWarning: true }}
+        >
+          <LanguageProvider>{children}</LanguageProvider>
+        </ThemeProvider>
+      </body>
+    </html>
+  );
+}
+
+
+===== FILE: app/protected/layout.tsx =====
+
+import { connection } from "next/server";
+import { AuthButton } from "@/components/auth-button";
+import { ThemeSwitcher } from "@/components/theme-switcher";
+import { AdminSidebar } from "@/components/admin-sidebar";
+import { NotificationBell } from "@/components/notification-bell";
+import Link from "next/link";
+import { Suspense } from "react";
+
+export default async function ProtectedLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  await connection();
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="border-b">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+          <Link href="/protected" className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
+              C
+            </div>
+
+            <div>
+              <div className="font-bold tracking-tight">CTGC</div>
+              <div className="text-xs text-muted-foreground">
+                Administration Portal
+              </div>
+            </div>
+          </Link>
+
+          <div className="flex items-center gap-4">
+            <Suspense fallback={null}>
+              <NotificationBell />
+            </Suspense>
+
+            <ThemeSwitcher />
+
+            <Suspense>
+              <AuthButton />
+            </Suspense>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto flex max-w-7xl flex-col md:flex-row">
+        <aside className="w-full border-b p-4 md:min-h-[calc(100vh-65px)] md:w-64 md:border-b-0 md:border-r">
+          <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Administration
+          </p>
+
+          <AdminSidebar />
+
+          <div className="mt-8 hidden rounded-lg bg-muted p-4 md:block">
+            <p className="text-sm font-semibold">CTGC Admin</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Manage your organization's recruitment, membership and finances.
+            </p>
+          </div>
+        </aside>
+
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          {children}
+        </main>
+      </div>
+
+      <footer className="border-t px-4 py-5 text-center text-xs text-muted-foreground">
+        Club Tunisien du GÃ©nie Civil Â· Administration Portal
+      </footer>
+    </div>
+  );
+}
+
+
+===== FILE: components/admin-sidebar.tsx =====
+
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  LayoutDashboard,
+  Megaphone,
+  Package,
+  Images,
+  FileText,
+  Users,
+  Wallet,
+  HandCoins,
+  ShieldCheck,
+  ChevronRight,
+  Target,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+
+type NavigationItem = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  match?: (pathname: string) => boolean;
+  hash?: string;
+};
+
+const navigationItems: NavigationItem[] = [
+  {
+    label: "Dashboard",
+    href: "/protected",
+    icon: LayoutDashboard,
+    match: (pathname) => pathname === "/protected",
+  },
+  {
+    label: "Campaigns",
+    href: "/protected#campaigns",
+    icon: Megaphone,
+    match: (pathname) => pathname === "/protected",
+    hash: "#campaigns",
+  },
+  {
+    label: "Community Drops",
+    href: "/protected/community-drops",
+    icon: Package,
+    match: (pathname) =>
+      pathname.startsWith("/protected/community-drops"),
+  },
+  {
+    label: "Media Hub",
+    href: "/protected/media",
+    icon: Images,
+    match: (pathname) => pathname.startsWith("/protected/media"),
+  },
+  {
+    label: "Applications",
+    href: "/protected/applications",
+    icon: FileText,
+    match: (pathname) =>
+      pathname.startsWith("/protected/applications"),
+  },
+  {
+    label: "Members",
+    href: "/protected/members",
+    icon: Users,
+    match: (pathname) => pathname.startsWith("/protected/members"),
+  },
+  {
+    label: "Finance",
+    href: "/protected/finance",
+    icon: Wallet,
+    match: (pathname) =>
+      pathname === "/protected/finance",
+  },
+  {
+    label: "Donations",
+    href: "/protected/finance/donations",
+    icon: HandCoins,
+    match: (pathname) =>
+      pathname === "/protected/finance/donations",
+  },
+  {
+    label: "Donation Campaigns",
+    href: "/protected/finance/donations/campaigns",
+    icon: Target,
+    match: (pathname) =>
+      pathname.startsWith(
+        "/protected/finance/donations/campaigns"
+      ),
+  },
+  {
+    label: "User & Roles",
+    href: "/protected/users",
+    icon: ShieldCheck,
+    match: (pathname) => pathname.startsWith("/protected/users"),
+  },
+];
+
+export function AdminSidebar() {
+  const pathname = usePathname();
+  const [currentHash, setCurrentHash] = useState("");
+
+  useEffect(() => {
+    const updateHash = () => {
+      setCurrentHash(window.location.hash);
+    };
+
+    updateHash();
+
+    window.addEventListener("hashchange", updateHash);
+
+    return () => {
+      window.removeEventListener("hashchange", updateHash);
+    };
+  }, [pathname]);
+
+  return (
+    <aside className="flex h-full w-full flex-col border-r bg-card">
+      <div className="border-b px-5 py-6">
+        <Link href="/protected" className="flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-slate-950 text-lg font-bold text-amber-400">
+            C
+          </div>
+
+          <div>
+            <p className="font-bold tracking-wide">CTGC</p>
+            <p className="text-xs text-muted-foreground">
+              Administration
+            </p>
+          </div>
+        </Link>
+      </div>
+
+      <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+        <p className="mb-3 px-3 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Main menu
+        </p>
+
+        {navigationItems.map((item) => {
+          const Icon = item.icon;
+
+          const pathMatches =
+            item.match?.(pathname) ?? pathname.startsWith(item.href);
+
+          const isActive = item.hash
+            ? pathMatches && currentHash === item.hash
+            : pathMatches &&
+              (pathname !== "/protected" ||
+                currentHash !== "#campaigns");
+
+          return (
+            <Link
+              key={item.label}
+              href={item.href}
+              className={`group flex items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                isActive
+                  ? "bg-primary font-semibold text-primary-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <Icon size={18} />
+                {item.label}
+              </span>
+
+              <ChevronRight
+                size={15}
+                className={`transition-opacity ${
+                  isActive
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-60"
+                }`}
+              />
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="border-t p-4">
+        <p className="text-center text-xs text-muted-foreground">
+          CTGC Administration
+        </p>
+      </div>
+    </aside>
+  );
+}
+
+export default AdminSidebar;
+
+
+===== FILE: components/member-portal.tsx =====
+"use client";
+
+import Link from "next/link";
+import { useMemo } from "react";
+import {
+  BadgeCheck,
+  Bell,
+  CalendarDays,
+  FolderKanban,
+  IdCard,
+  Mail,
+  MapPin,
+  Phone,
+  ShieldAlert,
+  Wallet,
+} from "lucide-react";
+import { useLanguage } from "@/components/i18n/language-provider";
+
+type Member = { id: string; membership_number: string | null; status: string; joined_at: string | null; expires_at: string | null };
+type Transaction = { id: string; transaction_type: string; direction: string; amount: number; currency: string; category: string | null; description: string | null; payment_method: string | null; reference_number: string | null; transaction_date: string; membership_period_start: string | null; membership_period_end: string | null };
+type Registration = { id: string; event_id: string; registration_status: string; registered_at: string };
+type Event = { id: string; title_fr: string; title_en: string | null; location_fr: string | null; location_en: string | null; start_date: string; end_date: string | null; status: string };
+type ProjectAssignment = { id: string; project_id: string; project_role: string | null; assigned_at: string };
+type Project = { id: string; title_fr: string; title_en: string | null; status: string; priority: string | null; start_date: string | null; deadline: string | null };
+type Notification = { id: string; type: string; title: string; message: string; href: string | null; is_read: boolean; created_at: string };
+
+type Props = { member: Member; fullName: string; email: string; phone: string | null; transactions: Transaction[]; registrations: Registration[]; events: Event[]; assignments: ProjectAssignment[]; projects: Project[]; notifications: Notification[] };
+
+const copy = {
+  fr: { active: "AdhÃ©sion active", pending: "En attente", expired: "ExpirÃ©e", suspended: "Suspendue", rejected: "RejetÃ©e", memberCard: "Carte de membre", number: "NÂ° dâ€™adhÃ©rent", joined: "Date dâ€™adhÃ©sion", expires: "Valable jusquâ€™au", status: "Statut", profile: "Profil", contact: "CoordonnÃ©es", payments: "Historique des paiements", noPayments: "Aucun paiement enregistrÃ©.", events: "Mes inscriptions aux Ã©vÃ©nements", noEvents: "Aucune inscription aux Ã©vÃ©nements pour le moment.", projects: "Mes projets", noProjects: "Aucun projet ne vous est actuellement attribuÃ©.", notifications: "Notifications rÃ©centes", noNotifications: "Aucune notification rÃ©cente.", viewAll: "Tout afficher", date: "Date", amount: "Montant", type: "Type", period: "PÃ©riode couverte", role: "RÃ´le", deadline: "Ã‰chÃ©ance", open: "Ouvrir", memberSince: "Membre depuis", membershipFee: "Cotisation", income: "EntrÃ©e", expense: "Sortie", registered: "Inscrit", unknown: "Non renseignÃ©", account: "GÃ©rer mon compte", opportunities: "DÃ©couvrir les activitÃ©s", noMemberNumber: "En cours dâ€™attribution", },
+  en: { active: "Active membership", pending: "Pending", expired: "Expired", suspended: "Suspended", rejected: "Rejected", memberCard: "Membership card", number: "Membership no.", joined: "Membership date", expires: "Valid until", status: "Status", profile: "Profile", contact: "Contact details", payments: "Payment history", noPayments: "No payments recorded.", events: "My event registrations", noEvents: "No event registrations yet.", projects: "My projects", noProjects: "No projects are currently assigned to you.", notifications: "Recent notifications", noNotifications: "No recent notifications.", viewAll: "View all", date: "Date", amount: "Amount", type: "Type", period: "Covered period", role: "Role", deadline: "Deadline", open: "Open", memberSince: "Member since", membershipFee: "Membership fee", income: "Income", expense: "Expense", registered: "Registered", unknown: "Not provided", account: "Manage account", opportunities: "Explore activities", noMemberNumber: "Being assigned", },
+  ar: { active: "Ø¹Ø¶ÙˆÙŠØ© Ù†Ø´Ø·Ø©", pending: "Ù‚ÙŠØ¯ Ø§Ù„Ø§Ù†ØªØ¸Ø§Ø±", expired: "Ù…Ù†ØªÙ‡ÙŠØ©", suspended: "Ù…Ø¹Ù„Ù‘Ù‚Ø©", rejected: "Ù…Ø±ÙÙˆØ¶Ø©", memberCard: "Ø¨Ø·Ø§Ù‚Ø© Ø§Ù„Ø¹Ø¶ÙˆÙŠØ©", number: "Ø±Ù‚Ù… Ø§Ù„Ø¹Ø¶ÙˆÙŠØ©", joined: "ØªØ§Ø±ÙŠØ® Ø§Ù„Ø§Ù†Ø¶Ù…Ø§Ù…", expires: "ØµØ§Ù„Ø­Ø© Ø¥Ù„Ù‰", status: "Ø§Ù„Ø­Ø§Ù„Ø©", profile: "Ø§Ù„Ù…Ù„Ù Ø§Ù„Ø´Ø®ØµÙŠ", contact: "Ù…Ø¹Ù„ÙˆÙ…Ø§Øª Ø§Ù„Ø§ØªØµØ§Ù„", payments: "Ø³Ø¬Ù„ Ø§Ù„Ø¯ÙØ¹Ø§Øª", noPayments: "Ù„Ø§ ØªÙˆØ¬Ø¯ Ø¯ÙØ¹Ø§Øª Ù…Ø³Ø¬Ù„Ø©.", events: "ØªØ³Ø¬ÙŠÙ„Ø§ØªÙŠ ÙÙŠ Ø§Ù„ÙØ¹Ø§Ù„ÙŠØ§Øª", noEvents: "Ù„Ø§ ØªÙˆØ¬Ø¯ ØªØ³Ø¬ÙŠÙ„Ø§Øª Ø­Ø§Ù„ÙŠØ§Ù‹.", projects: "Ù…Ø´Ø§Ø±ÙŠØ¹ÙŠ", noProjects: "Ù„Ø§ ØªÙˆØ¬Ø¯ Ù…Ø´Ø§Ø±ÙŠØ¹ Ù…Ø³Ù†Ø¯Ø© Ø¥Ù„ÙŠÙƒ Ø­Ø§Ù„ÙŠØ§Ù‹.", notifications: "Ø¢Ø®Ø± Ø§Ù„Ø¥Ø´Ø¹Ø§Ø±Ø§Øª", noNotifications: "Ù„Ø§ ØªÙˆØ¬Ø¯ Ø¥Ø´Ø¹Ø§Ø±Ø§Øª Ø­Ø¯ÙŠØ«Ø©.", viewAll: "Ø¹Ø±Ø¶ Ø§Ù„ÙƒÙ„", date: "Ø§Ù„ØªØ§Ø±ÙŠØ®", amount: "Ø§Ù„Ù…Ø¨Ù„Øº", type: "Ø§Ù„Ù†ÙˆØ¹", period: "Ø§Ù„ÙØªØ±Ø©", role: "Ø§Ù„Ø¯ÙˆØ±", deadline: "Ø§Ù„Ø£Ø¬Ù„ Ø§Ù„Ù†Ù‡Ø§Ø¦ÙŠ", open: "ÙØªØ­", memberSince: "Ø¹Ø¶Ùˆ Ù…Ù†Ø°", membershipFee: "Ù…Ø¹Ù„ÙˆÙ… Ø§Ù„Ø¹Ø¶ÙˆÙŠØ©", income: "Ù…Ø¯Ø§Ø®ÙŠÙ„", expense: "Ù…ØµØ§Ø±ÙŠÙ", registered: "Ù…Ø³Ø¬Ù„", unknown: "ØºÙŠØ± Ù…ØªÙˆÙØ±", account: "Ø¥Ø¯Ø§Ø±Ø© Ø§Ù„Ø­Ø³Ø§Ø¨", opportunities: "Ø§ÙƒØªØ´Ù Ø§Ù„Ø£Ù†Ø´Ø·Ø©", noMemberNumber: "Ù‚ÙŠØ¯ Ø§Ù„Ø¥Ø³Ù†Ø§Ø¯", },
+};
+
+function dateLabel(value: string | null, locale: string) {
+  if (!value) return "â€”";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "â€”" : new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", year: "numeric" }).format(date);
+}
+
+
+export function MemberPortal(props: Props) {
+  const { language } = useLanguage();
+  const locale = language === "ar" ? "ar-TN" : language === "en" ? "en-GB" : "fr-TN";
+  const t = copy[language];
+  const isRtl = language === "ar";
+  const eventById = useMemo(() => new Map(props.events.map((event) => [event.id, event])), [props.events]);
+  const projectById = useMemo(() => new Map(props.projects.map((project) => [project.id, project])), [props.projects]);
+  const statusLabel = t[props.member.status as keyof typeof t] ?? props.member.status;
+
+  return (
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">
+      <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
+        <section className="relative overflow-hidden rounded-2xl bg-[#10233F] p-6 text-white shadow-lg sm:p-8">
+          <div className="absolute -right-12 -top-16 h-56 w-56 rounded-full border-[28px] border-white/5" />
+          <div className="relative flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#D6AD55]">Club Tunisien du GÃ©nie Civil</p>
+              <h2 className="mt-3 text-2xl font-black">{t.memberCard}</h2>
+              <p className="mt-1 text-sm text-blue-100">{props.fullName}</p>
+            </div>
+            <IdCard className="h-9 w-9 text-[#D6AD55]" />
+          </div>
+          <div className="relative mt-9 grid gap-5 sm:grid-cols-2">
+            <div><p className="text-xs text-blue-200">{t.number}</p><p className="mt-1 text-xl font-bold tracking-wider">{props.member.membership_number ?? t.noMemberNumber}</p></div>
+            <div><p className="text-xs text-blue-200">{t.status}</p><span className={`mt-1 inline-flex rounded-full px-3 py-1 text-xs font-bold ${props.member.status === "active" ? "bg-emerald-300 text-emerald-950" : "bg-white/15 text-white"}`}>{statusLabel}</span></div>
+            <div><p className="text-xs text-blue-200">{t.joined}</p><p className="mt-1 font-semibold">{dateLabel(props.member.joined_at, locale)}</p></div>
+            <div><p className="text-xs text-blue-200">{t.expires}</p><p className="mt-1 font-semibold">{dateLabel(props.member.expires_at, locale)}</p></div>
+          </div>
+          <div className="relative mt-8 flex items-center justify-between border-t border-white/15 pt-4 text-xs text-blue-100">
+            <span>CTGC Â· Tunisie</span><span>{props.member.membership_number ?? "CTGC MEMBER"}</span>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-2"><BadgeCheck className="h-5 w-5 text-[#B68D38]" /><h2 className="font-bold text-[#10233F]">{t.profile}</h2></div>
+          <div className="mt-5 space-y-4 text-sm">
+            <div className="flex items-start gap-3"><Mail className="mt-0.5 h-4 w-4 text-slate-400" /><div className="min-w-0"><p className="text-xs text-slate-500">Email</p><p className="break-all font-medium">{props.email || t.unknown}</p></div></div>
+            <div className="flex items-start gap-3"><Phone className="mt-0.5 h-4 w-4 text-slate-400" /><div><p className="text-xs text-slate-500">{t.contact}</p><p className="font-medium">{props.phone || t.unknown}</p></div></div>
+          </div>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <Link href="/account" className="rounded-lg bg-[#10233F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1b3b63]">{t.account}</Link>
+            <Link href="/events" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{t.opportunities}</Link>
+          </div>
+          {props.member.status !== "active" && <p className="mt-5 flex gap-2 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800"><ShieldAlert className="h-4 w-4 shrink-0" />{statusLabel}</p>}
+        </section>
+      </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-4 flex items-center gap-2"><Wallet className="h-5 w-5 text-[#B68D38]" /><h2 className="text-lg font-bold text-[#10233F]">{t.payments}</h2></div>
+        {props.transactions.length === 0 ? <p className="rounded-lg bg-slate-50 p-5 text-sm text-slate-500">{t.noPayments}</p> : <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="border-b text-xs uppercase text-slate-500"><tr><th className="px-3 py-3">{t.date}</th><th className="px-3 py-3">{t.type}</th><th className="px-3 py-3">{t.period}</th><th className="px-3 py-3 text-right">{t.amount}</th></tr></thead><tbody>{props.transactions.map((item) => <tr key={item.id} className="border-b last:border-0"><td className="px-3 py-3">{dateLabel(item.transaction_date, locale)}</td><td className="px-3 py-3">{item.category || item.description || (item.transaction_type === "membership_fee" ? t.membershipFee : item.transaction_type)}</td><td className="px-3 py-3">{item.membership_period_start && item.membership_period_end ? `${dateLabel(item.membership_period_start, locale)} â€“ ${dateLabel(item.membership_period_end, locale)}` : "â€”"}</td><td className={`px-3 py-3 text-right font-bold ${item.direction === "income" ? "text-emerald-700" : "text-slate-800"}`}>{item.direction === "income" ? "+" : "âˆ’"}{Number(item.amount).toFixed(3)} {item.currency}</td></tr>)}</tbody></table></div>}
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-4 flex items-center gap-2"><CalendarDays className="h-5 w-5 text-[#B68D38]" /><h2 className="text-lg font-bold text-[#10233F]">{t.events}</h2></div>
+          {props.registrations.length === 0 ? <p className="rounded-lg bg-slate-50 p-5 text-sm text-slate-500">{t.noEvents}</p> : <div className="space-y-3">{props.registrations.map((registration) => { const event = eventById.get(registration.event_id); return <div key={registration.id} className="rounded-xl border border-slate-100 p-4"><div className="font-semibold text-slate-800">{event ? (language === "en" ? event.title_en || event.title_fr : event.title_fr) : "CTGC event"}</div><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span>{dateLabel(event?.start_date ?? registration.registered_at, locale)}</span>{event?.location_fr && <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{language === "en" ? event.location_en || event.location_fr : event.location_fr}</span>}<span>{registration.registration_status}</span></div></div>; })}</div>}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-4 flex items-center gap-2"><FolderKanban className="h-5 w-5 text-[#B68D38]" /><h2 className="text-lg font-bold text-[#10233F]">{t.projects}</h2></div>
+          {props.assignments.length === 0 ? <p className="rounded-lg bg-slate-50 p-5 text-sm text-slate-500">{t.noProjects}</p> : <div className="space-y-3">{props.assignments.map((assignment) => { const project = projectById.get(assignment.project_id); return <div key={assignment.id} className="rounded-xl border border-slate-100 p-4"><div className="font-semibold text-slate-800">{project ? (language === "en" ? project.title_en || project.title_fr : project.title_fr) : "CTGC project"}</div><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span>{t.role}: {assignment.project_role || t.unknown}</span>{project?.deadline && <span>{t.deadline}: {dateLabel(project.deadline, locale)}</span>}<span>{project?.status || "â€”"}</span></div></div>; })}</div>}
+        </section>
+      </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-2"><Bell className="h-5 w-5 text-[#B68D38]" /><h2 className="text-lg font-bold text-[#10233F]">{t.notifications}</h2></div><Link href="/protected/notifications" className="text-xs font-semibold text-[#9A742C] hover:underline">{t.viewAll}</Link></div>
+        {props.notifications.length === 0 ? <p className="rounded-lg bg-slate-50 p-5 text-sm text-slate-500">{t.noNotifications}</p> : <div className="divide-y">{props.notifications.map((item) => <div key={item.id} className={`flex items-start gap-3 py-3 ${item.is_read ? "" : "bg-amber-50/60"}`}><span className={`mt-1 h-2 w-2 rounded-full ${item.is_read ? "bg-slate-300" : "bg-[#C49A42]"}`} /><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-slate-800">{item.title}</p><p className="mt-1 text-xs leading-5 text-slate-500">{item.message}</p><p className="mt-1 text-[11px] text-slate-400">{dateLabel(item.created_at, locale)}</p></div>{item.href && <Link href={item.href} className="text-xs font-semibold text-[#9A742C]">{t.open}</Link>}</div>)}</div>}
+      </section>
+    </div>
+  );
+}
+
+
+===== FILE: app/protected/campaign-actions.tsx =====
+
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import {
+  Pencil,
+  Trash2,
+  Loader2,
+  Globe,
+  Lock,
+  X,
+  Save,
+} from "lucide-react";
+
+type Campaign = {
+  id: string;
+  name_fr: string;
+  name_en: string;
+  description_fr?: string | null;
+  description_en?: string | null;
+  status: string;
+  start_date: string | null;
+  end_date: string | null;
+};
+
+export default function CampaignActions({
+  campaign,
+}: {
+  campaign: Campaign;
+}) {
+  const router = useRouter();
+
+  const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState(false);
+
+  async function runAction(
+    action: "publish" | "close" | "delete",
+  ) {
+    const confirmations = {
+      publish: "Publish this campaign? Applicants will be able to see it when its dates allow.",
+      close: "Close this campaign? Applicants will no longer be able to apply.",
+      delete: "Permanently delete this campaign? This action cannot be undone.",
+    };
+
+    if (!window.confirm(confirmations[action])) return;
+
+    setLoading(true);
+    setMessage("");
+    setError(false);
+
+    const supabase = createClient();
+
+    let result;
+    let rpcError;
+
+    if (action === "delete") {
+      ({ data: result, error: rpcError } = await supabase.rpc(
+        "delete_recruitment_campaign",
+        { p_campaign_id: campaign.id },
+      ));
+    } else {
+      ({ data: result, error: rpcError } = await supabase.rpc(
+        "set_recruitment_campaign_status",
+        {
+          p_campaign_id: campaign.id,
+          p_new_status: action === "publish" ? "open" : "closed",
+        },
+      ));
+    }
+
+    setLoading(false);
+
+    if (rpcError || !result?.success) {
+      setError(true);
+      setMessage(rpcError?.message || result?.message || "Action failed.");
+      return;
+    }
+
+    setMessage(result.message || "Action completed successfully.");
+    router.refresh();
+  }
+
+  async function saveCampaign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    setLoading(true);
+    setMessage("");
+    setError(false);
+
+    const formData = new FormData(event.currentTarget);
+
+    const supabase = createClient();
+
+    const { data, error: rpcError } = await supabase.rpc(
+      "update_recruitment_campaign",
+      {
+        p_campaign_id: campaign.id,
+        p_name_fr: String(formData.get("name_fr")).trim(),
+        p_name_en: String(formData.get("name_en")).trim(),
+        p_description_fr: String(formData.get("description_fr") ?? ""),
+        p_description_en: String(formData.get("description_en") ?? ""),
+        p_start_date: String(formData.get("start_date") || "") || null,
+        p_end_date: String(formData.get("end_date") || "") || null,
+      },
+    );
+
+    setLoading(false);
+
+    if (rpcError || !data?.success) {
+      setError(true);
+      setMessage(rpcError?.message || data?.message || "Update failed.");
+      return;
+    }
+
+    setEditing(false);
+    setMessage("Campaign updated successfully.");
+    router.refresh();
+  }
+
+  return (
+    <div className="mt-4 border-t pt-4">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => setEditing(!editing)}
+          className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50"
+        >
+          <Pencil size={14} />
+          {editing ? "Cancel edit" : "Edit"}
+        </button>
+
+        {campaign.status === "draft" && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => runAction("publish")}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"
+          >
+            <Globe size={14} />
+            Publish
+          </button>
+        )}
+
+        {campaign.status === "closed" && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => runAction("publish")}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"
+          >
+            <Globe size={14} />
+            Reopen
+          </button>
+        )}
+
+        {campaign.status === "open" && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => runAction("close")}
+            className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50"
+          >
+            <Lock size={14} />
+            Close campaign
+          </button>
+        )}
+
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => runAction("delete")}
+          className="inline-flex items-center gap-2 rounded-lg border border-destructive/30 px-3 py-2 text-xs font-medium text-destructive hover:bg-destructive/5 disabled:opacity-50"
+        >
+          <Trash2 size={14} />
+          Delete
+        </button>
+
+        {loading && (
+          <Loader2 size={17} className="animate-spin self-center" />
+        )}
+      </div>
+
+      {editing && (
+        <form
+          onSubmit={saveCampaign}
+          className="mt-4 space-y-4 rounded-lg bg-muted/30 p-4"
+        >
+          <div className="flex items-center justify-between">
+            <h4 className="font-semibold">Edit campaign</h4>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              aria-label="Close edit form"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label className="text-xs font-medium">French name *</label>
+              <input
+                name="name_fr"
+                required
+                maxLength={200}
+                defaultValue={campaign.name_fr}
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-medium">English name *</label>
+              <input
+                name="name_en"
+                required
+                maxLength={200}
+                defaultValue={campaign.name_en}
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label className="text-xs font-medium">French description</label>
+              <textarea
+                name="description_fr"
+                rows={3}
+                defaultValue={campaign.description_fr ?? ""}
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-medium">English description</label>
+              <textarea
+                name="description_en"
+                rows={3}
+                defaultValue={campaign.description_en ?? ""}
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Start date</label>
+              <input
+                type="date"
+                name="start_date"
+                defaultValue={campaign.start_date ?? ""}
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-medium">End date</label>
+              <input
+                type="date"
+                name="end_date"
+                defaultValue={campaign.end_date ?? ""}
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            Leave an existing date unchanged if you do not want to modify it.
+            The current database function does not support clearing dates.
+          </p>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+          >
+            <Save size={15} />
+            Save changes
+          </button>
+        </form>
+      )}
+
+      {message && (
+        <p
+          role="status"
+          className={`mt-3 rounded-lg border p-3 text-xs ${
+            error
+              ? "border-destructive/30 text-destructive"
+              : "border-green-600/30 text-green-700"
+          }`}
+        >
+          {message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+
+===== FILE: app/protected/campaign-form.tsx =====
+
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { Plus, Loader2 } from "lucide-react";
+
+export default function CampaignForm() {
+  const router = useRouter();
+  const [isOpen, setIsOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    setLoading(true);
+    setMessage("");
+    setError(false);
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    const supabase = createClient();
+
+    const { data: result, error: rpcError } = await supabase.rpc(
+      "create_recruitment_campaign",
+      {
+        p_name_fr: String(data.get("name_fr")).trim(),
+        p_name_en: String(data.get("name_en")).trim(),
+        p_description_fr: String(data.get("description_fr") || "").trim() || null,
+        p_description_en: String(data.get("description_en") || "").trim() || null,
+        p_start_date: String(data.get("start_date") || "") || null,
+        p_end_date: String(data.get("end_date") || "") || null,
+      }
+    );
+
+    setLoading(false);
+
+    if (rpcError) {
+      setError(true);
+      setMessage(rpcError.message);
+      return;
+    }
+
+    if (!result?.success) {
+      setError(true);
+      setMessage(result?.message || "Campaign creation failed.");
+      return;
+    }
+
+    form.reset();
+    setMessage("Campaign created successfully as a draft.");
+    router.refresh();
+  }
+
+  return (
+    <div className="rounded-xl border bg-card">
+      <div className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+        <div>
+          <h3 className="font-semibold">Campaign management</h3>
+          <p className="text-sm text-muted-foreground">
+            Create and manage recruitment campaigns.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setIsOpen(!isOpen);
+            setMessage("");
+          }}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+        >
+          <Plus size={16} />
+          {isOpen ? "Close form" : "Create campaign"}
+        </button>
+      </div>
+
+      {isOpen && (
+        <form onSubmit={handleSubmit} className="space-y-5 border-t p-5">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <label htmlFor="name_fr" className="text-sm font-medium">
+                Campaign name (French) *
+              </label>
+              <input
+                id="name_fr"
+                name="name_fr"
+                required
+                maxLength={200}
+                placeholder="Campagne de recrutement 2026"
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="name_en" className="text-sm font-medium">
+                Campaign name (English) *
+              </label>
+              <input
+                id="name_en"
+                name="name_en"
+                required
+                maxLength={200}
+                placeholder="Recruitment Campaign 2026"
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <label htmlFor="description_fr" className="text-sm font-medium">
+                Description (French)
+              </label>
+              <textarea
+                id="description_fr"
+                name="description_fr"
+                rows={4}
+                placeholder="Description de la campagne..."
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="description_en" className="text-sm font-medium">
+                Description (English)
+              </label>
+              <textarea
+                id="description_en"
+                name="description_en"
+                rows={4}
+                placeholder="Campaign description..."
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <label htmlFor="start_date" className="text-sm font-medium">
+                Start date
+              </label>
+              <input
+                id="start_date"
+                name="start_date"
+                type="date"
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="end_date" className="text-sm font-medium">
+                End date
+              </label>
+              <input
+                id="end_date"
+                name="end_date"
+                type="date"
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            New campaigns are saved as drafts. They will not be visible to
+            applicants until you publish them.
+          </p>
+
+          {message && (
+            <div
+              role="status"
+              className={`rounded-lg border p-3 text-sm ${
+                error
+                  ? "border-destructive/30 text-destructive"
+                  : "border-green-600/30 text-green-700"
+              }`}
+            >
+              {message}
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+            >
+              {loading && <Loader2 size={16} className="animate-spin" />}
+              {loading ? "Creating..." : "Create draft campaign"}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+
+===== FILE: app/protected/members/member-actions.ts =====
+
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function redirectWithMessage(
+  type: "success" | "error",
+  message: string
+): never {
+  redirect(`/protected/members?${type}=${encodeURIComponent(message)}`);
+}
+
+async function getAdminClient() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+
+  if (error || !data?.claims) {
+    redirect("/auth/login");
+  }
+
+  return supabase;
+}
+
+export async function updateMemberStatusAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const newStatus = String(formData.get("new_status") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 500);
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (!["active", "suspended", "rejected"].includes(newStatus)) {
+    redirectWithMessage("error", "Invalid membership status.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_status",
+    {
+      p_member_id: memberId,
+      p_new_status: newStatus,
+      p_note: note || null,
+    }
+  );
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || data.success !== true) {
+    redirectWithMessage(
+      "error",
+      data?.message || "The membership status could not be updated."
+    );
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage(
+    "success",
+    `Membership status changed to ${newStatus}.`
+  );
+}
+
+export async function renewMemberAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc("renew_membership", {
+    p_member_id: memberId,
+  });
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || (Array.isArray(data) && data.length === 0)) {
+    redirectWithMessage("error", "The membership could not be renewed.");
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage("success", "Membership renewed for 12 months.");
+}
+
+export async function updateMemberNotesAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const notes = String(formData.get("internal_notes") ?? "").trim();
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (notes.length > 5000) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        "Notes must not exceed 5,000 characters."
+      )}`
+    );
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_notes",
+    {
+      p_member_id: memberId,
+      p_notes: notes || null,
+    }
+  );
+
+  if (error) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        error.message
+      )}`
+    );
+  }
+
+  if (!data || data.success !== true) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        data?.message || "Unable to save notes."
+      )}`
+    );
+  }
+
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected/members");
+
+  redirect(
+    `/protected/members/${memberId}?success=${encodeURIComponent(
+      "Administrative notes saved successfully."
+    )}`
+  );
+}
+
+
+===== PROTECTED ROUTES =====
+applications
+community-drops
+events
+finance
+media
+members
+notifications
+users
+===== PUBLIC ROUTES =====
+about
+academy
+account
+auth
+career
+community-drops
+contact
+departments
+donations
+events
+media
+member
+membership
+partners
+recruitment

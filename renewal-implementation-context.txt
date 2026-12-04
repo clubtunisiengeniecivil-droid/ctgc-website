@@ -1,0 +1,2585 @@
+﻿=== CTGC RENEWAL IMPLEMENTATION CONTEXT ===
+
+
+===== app\member\page.tsx =====
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { MemberPortal } from "@/components/member-portal";
+import { MemberProfileEditor } from "@/components/member-profile-editor";
+
+export const instant = false;
+
+type Member = {
+  id: string;
+  membership_number: string | null;
+  status: string;
+  joined_at: string | null;
+  expires_at: string | null;
+};
+
+type Transaction = {
+  id: string;
+  transaction_type: string;
+  direction: string;
+  amount: number;
+  currency: string;
+  category: string | null;
+  description: string | null;
+  payment_method: string | null;
+  reference_number: string | null;
+  transaction_date: string;
+  membership_period_start: string | null;
+  membership_period_end: string | null;
+};
+
+type Registration = {
+  id: string;
+  event_id: string;
+  registration_status: string;
+  registered_at: string;
+};
+
+type Event = {
+  id: string;
+  title_fr: string;
+  title_en: string | null;
+  location_fr: string | null;
+  location_en: string | null;
+  start_date: string;
+  end_date: string | null;
+  status: string;
+};
+
+type ProjectAssignment = {
+  id: string;
+  project_id: string;
+  project_role: string | null;
+  assigned_at: string;
+};
+
+type Project = {
+  id: string;
+  title_fr: string;
+  title_en: string | null;
+  status: string;
+  priority: string | null;
+  start_date: string | null;
+  deadline: string | null;
+};
+
+type Notification = {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  href: string | null;
+  is_read: boolean;
+  created_at: string;
+};
+
+export default async function MemberPage() {
+  await connection();
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) redirect("/auth/login?next=/member");
+
+  const [memberResponse, profileResponse, notificationResponse] = await Promise.all([
+    supabase
+      .from("members")
+      .select("id, membership_number, status, joined_at, expires_at")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("full_name, phone, avatar_url")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("notifications")
+      .select("id, type, title, message, href, is_read, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(5),
+  ]);
+
+  const member = memberResponse.data as Member | null;
+  const profile = profileResponse.data;
+  const notifications = (notificationResponse.data ?? []) as Notification[];
+
+  let transactions: Transaction[] = [];
+  let registrations: Registration[] = [];
+  let events: Event[] = [];
+  let assignments: ProjectAssignment[] = [];
+  let projects: Project[] = [];
+
+  if (member) {
+    const [transactionResponse, registrationResponse, assignmentResponse] = await Promise.all([
+      supabase
+        .from("financial_transactions")
+        .select("id, transaction_type, direction, amount, currency, category, description, payment_method, reference_number, transaction_date, membership_period_start, membership_period_end")
+        .eq("member_id", member.id)
+        .order("transaction_date", { ascending: false })
+        .limit(10),
+      supabase
+        .from("event_registrations")
+        .select("id, event_id, registration_status, registered_at")
+        .eq("user_id", user.id)
+        .order("registered_at", { ascending: false })
+        .limit(10),
+      supabase
+        .from("project_members")
+        .select("id, project_id, project_role, assigned_at")
+        .eq("member_id", member.id)
+        .order("assigned_at", { ascending: false })
+        .limit(10),
+    ]);
+
+    transactions = (transactionResponse.data ?? []) as Transaction[];
+    registrations = (registrationResponse.data ?? []) as Registration[];
+    assignments = (assignmentResponse.data ?? []) as ProjectAssignment[];
+
+    const eventIds = [...new Set(registrations.map((item) => item.event_id))];
+    const projectIds = [...new Set(assignments.map((item) => item.project_id))];
+
+    const [eventResponse, projectResponse] = await Promise.all([
+      eventIds.length
+        ? supabase
+            .from("events")
+            .select("id, title_fr, title_en, location_fr, location_en, start_date, end_date, status")
+            .in("id", eventIds)
+        : Promise.resolve({ data: [] as Event[] }),
+      projectIds.length
+        ? supabase
+            .from("projects")
+            .select("id, title_fr, title_en, status, priority, start_date, deadline")
+            .in("id", projectIds)
+        : Promise.resolve({ data: [] as Project[] }),
+    ]);
+
+    events = (eventResponse.data ?? []) as Event[];
+    projects = (projectResponse.data ?? []) as Project[];
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-7">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#B68D38]">CTGC Â· Espace membre</p>
+            <h1 className="mt-2 text-3xl font-black tracking-tight text-[#10233F]">Mon espace</h1>
+            <p className="mt-1 text-sm text-slate-600">Bienvenue{profile?.full_name ? `, ${profile.full_name}` : ""}. Retrouvez ici vos informations et votre activitÃ© CTGC.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/member/media" className="rounded-lg border border-[#B68D38] bg-white px-4 py-2 text-sm font-semibold text-[#10233F] hover:bg-amber-50">Media Hub</Link>
+            <Link href="/account" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">ParamÃ¨tres du compte</Link>
+            <Link href="/" className="rounded-lg bg-[#10233F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1b3b63]">Site CTGC</Link>
+          </div>
+        </div>
+
+        {!member ? (
+          <section className="rounded-2xl border border-amber-200 bg-white p-8 shadow-sm">
+            <h2 className="text-xl font-bold text-[#10233F]">Aucune adhÃ©sion associÃ©e Ã  ce compte</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Votre compte est bien connectÃ©, mais aucun dossier membre nâ€™est actuellement liÃ© Ã  celui-ci. Si votre candidature a Ã©tÃ© acceptÃ©e rÃ©cemment, contactez le secrÃ©tariat CTGC pour vÃ©rifier le rattachement du compte.</p>
+            <Link href="/membership" className="mt-5 inline-flex rounded-lg bg-[#10233F] px-4 py-2.5 text-sm font-semibold text-white">DÃ©couvrir lâ€™adhÃ©sion</Link>
+          </section>
+        ) : (
+          <>
+          <MemberPortal
+            member={member}
+            fullName={profile?.full_name ?? user.user_metadata?.full_name ?? user.email ?? "Membre CTGC"}
+            email={user.email ?? ""}
+            phone={profile?.phone ?? null}
+            transactions={transactions}
+            registrations={registrations}
+            events={events}
+            assignments={assignments}
+            projects={projects}
+            notifications={notifications}
+          />
+          <MemberProfileEditor
+            fullName={profile?.full_name ?? user.user_metadata?.full_name ?? user.email ?? "Membre CTGC"}
+            phone={profile?.phone ?? null}
+          />
+        </>
+        )}
+      </div>
+    </main>
+  );
+}
+
+
+
+===== components\member-portal.tsx =====
+"use client";
+
+import Link from "next/link";
+import { useMemo } from "react";
+import {
+  Activity,
+  ArrowUpRight,
+  Bell,
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  CreditCard,
+  FolderKanban,
+  IdCard,
+  Mail,
+  MapPin,
+  Phone,
+  ShieldAlert,
+  Sparkles,
+  Wallet,
+} from "lucide-react";
+import { useLanguage } from "@/components/i18n/language-provider";
+
+type Member = {
+  id: string;
+  membership_number: string | null;
+  status: string;
+  joined_at: string | null;
+  expires_at: string | null;
+};
+
+type Transaction = {
+  id: string;
+  transaction_type: string;
+  direction: string;
+  amount: number;
+  currency: string;
+  category: string | null;
+  description: string | null;
+  payment_method: string | null;
+  reference_number: string | null;
+  transaction_date: string;
+  membership_period_start: string | null;
+  membership_period_end: string | null;
+};
+
+type Registration = {
+  id: string;
+  event_id: string;
+  registration_status: string;
+  registered_at: string;
+};
+
+type Event = {
+  id: string;
+  title_fr: string;
+  title_en: string | null;
+  location_fr: string | null;
+  location_en: string | null;
+  start_date: string;
+  end_date: string | null;
+  status: string;
+};
+
+type ProjectAssignment = {
+  id: string;
+  project_id: string;
+  project_role: string | null;
+  assigned_at: string;
+};
+
+type Project = {
+  id: string;
+  title_fr: string;
+  title_en: string | null;
+  status: string;
+  priority: string | null;
+  start_date: string | null;
+  deadline: string | null;
+};
+
+type Notification = {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  href: string | null;
+  is_read: boolean;
+  created_at: string;
+};
+
+type Props = {
+  member: Member;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  transactions: Transaction[];
+  registrations: Registration[];
+  events: Event[];
+  assignments: ProjectAssignment[];
+  projects: Project[];
+  notifications: Notification[];
+};
+
+const copy = {
+  fr: {
+    greeting: "Bienvenue dans votre espace",
+    subtitle: "Votre vie associative CTGC, rÃ©unie au mÃªme endroit.",
+    memberCard: "Carte de membre",
+    memberNumber: "NumÃ©ro dâ€™adhÃ©rent",
+    joined: "Membre depuis",
+    expires: "Valable jusquâ€™au",
+    status: "Statut",
+    active: "AdhÃ©sion active",
+    pending: "En attente",
+    expired: "ExpirÃ©e",
+    suspended: "Suspendue",
+    rejected: "RejetÃ©e",
+    profile: "Mon profil",
+    contact: "TÃ©lÃ©phone",
+    email: "Adresse e-mail",
+    unknown: "Non renseignÃ©",
+    account: "GÃ©rer mon compte",
+    eventsLink: "Voir les activitÃ©s",
+    mediaLink: "Media Hub",
+    overview: "Vue dâ€™ensemble",
+    payments: "Paiements",
+    income: "Total des entrÃ©es",
+    expenses: "Total des sorties",
+    transactions: "Transactions",
+    paymentHistory: "Historique des paiements",
+    noPayments: "Aucune transaction enregistrÃ©e pour le moment.",
+    date: "Date",
+    type: "Description",
+    amount: "Montant",
+    period: "PÃ©riode couverte",
+    membershipFee: "Cotisation",
+    events: "Mes Ã©vÃ©nements",
+    upcoming: "Ã€ venir",
+    noUpcoming: "Vous nâ€™avez aucun Ã©vÃ©nement Ã  venir parmi vos inscriptions.",
+    noEvents: "Vous nâ€™Ãªtes inscrit Ã  aucun Ã©vÃ©nement pour le moment.",
+    registration: "Inscription",
+    projects: "Mes projets",
+    noProjects: "Aucun projet ne vous est actuellement attribuÃ©.",
+    role: "RÃ´le",
+    deadline: "Ã‰chÃ©ance",
+    notifications: "Notifications rÃ©centes",
+    noNotifications: "Vous Ãªtes Ã  jour. Aucune notification rÃ©cente.",
+    viewAll: "Tout afficher",
+    open: "Ouvrir",
+    opportunities: "DÃ©couvrir les activitÃ©s",
+    noMemberNumber: "En cours dâ€™attribution",
+    membership: "AdhÃ©sion",
+    registered: "Inscrit",
+    activity: "ActivitÃ©",
+    nextStep: "Votre prochaine Ã©tape",
+    completeProfile: "ComplÃ©tez vos informations personnelles et consultez les activitÃ©s du club.",
+    explore: "Explorer CTGC",
+    incomeLabel: "EntrÃ©e",
+    expenseLabel: "Sortie",
+    valid: "Votre adhÃ©sion est en cours de validitÃ©.",
+    notActive: "Votre adhÃ©sion nâ€™est pas actuellement active.",
+    daysRemaining: "jours restants",
+    expiredOn: "AdhÃ©sion expirÃ©e",
+    noExpiry: "Date non dÃ©finie",
+  },
+  en: {
+    greeting: "Welcome to your member space",
+    subtitle: "Your CTGC membership activity, all in one place.",
+    memberCard: "Membership card",
+    memberNumber: "Membership number",
+    joined: "Member since",
+    expires: "Valid until",
+    status: "Status",
+    active: "Active membership",
+    pending: "Pending",
+    expired: "Expired",
+    suspended: "Suspended",
+    rejected: "Rejected",
+    profile: "My profile",
+    contact: "Phone",
+    email: "Email address",
+    unknown: "Not provided",
+    account: "Manage account",
+    eventsLink: "Explore events",
+    mediaLink: "Media Hub",
+    overview: "Overview",
+    payments: "Payments",
+    income: "Total income",
+    expenses: "Total expenses",
+    transactions: "Transactions",
+    paymentHistory: "Payment history",
+    noPayments: "No transactions have been recorded yet.",
+    date: "Date",
+    type: "Description",
+    amount: "Amount",
+    period: "Covered period",
+    membershipFee: "Membership fee",
+    events: "My events",
+    upcoming: "Upcoming",
+    noUpcoming: "You have no upcoming events among your registrations.",
+    noEvents: "You are not registered for any events yet.",
+    registration: "Registration",
+    projects: "My projects",
+    noProjects: "No projects are currently assigned to you.",
+    role: "Role",
+    deadline: "Deadline",
+    notifications: "Recent notifications",
+    noNotifications: "You are all caught up. No recent notifications.",
+    viewAll: "View all",
+    open: "Open",
+    opportunities: "Discover activities",
+    noMemberNumber: "Being assigned",
+    membership: "Membership",
+    registered: "Registered",
+    activity: "Activity",
+    nextStep: "Your next step",
+    completeProfile: "Complete your personal information and explore club activities.",
+    explore: "Explore CTGC",
+    incomeLabel: "Income",
+    expenseLabel: "Expense",
+    valid: "Your membership is currently valid.",
+    notActive: "Your membership is not currently active.",
+    daysRemaining: "days remaining",
+    expiredOn: "Membership expired",
+    noExpiry: "No expiry date set",
+  },
+  ar: {
+    greeting: "Ù…Ø±Ø­Ø¨Ø§Ù‹ Ø¨Ùƒ ÙÙŠ ÙØ¶Ø§Ø¦Ùƒ ÙƒØ¹Ø¶Ùˆ",
+    subtitle: "Ø¬Ù…ÙŠØ¹ Ø£Ù†Ø´Ø·ØªÙƒ ÙˆØ¨ÙŠØ§Ù†Ø§Øª Ø¹Ø¶ÙˆÙŠØªÙƒ ÙÙŠ CTGC ÙÙŠ Ù…ÙƒØ§Ù† ÙˆØ§Ø­Ø¯.",
+    memberCard: "Ø¨Ø·Ø§Ù‚Ø© Ø§Ù„Ø¹Ø¶ÙˆÙŠØ©",
+    memberNumber: "Ø±Ù‚Ù… Ø§Ù„Ø¹Ø¶ÙˆÙŠØ©",
+    joined: "ØªØ§Ø±ÙŠØ® Ø§Ù„Ø§Ù†Ø¶Ù…Ø§Ù…",
+    expires: "ØµØ§Ù„Ø­Ø© Ø¥Ù„Ù‰",
+    status: "Ø§Ù„Ø­Ø§Ù„Ø©",
+    active: "Ø¹Ø¶ÙˆÙŠØ© Ù†Ø´Ø·Ø©",
+    pending: "Ù‚ÙŠØ¯ Ø§Ù„Ø§Ù†ØªØ¸Ø§Ø±",
+    expired: "Ù…Ù†ØªÙ‡ÙŠØ©",
+    suspended: "Ù…Ø¹Ù„Ù‚Ø©",
+    rejected: "Ù…Ø±ÙÙˆØ¶Ø©",
+    profile: "Ù…Ù„ÙÙŠ Ø§Ù„Ø´Ø®ØµÙŠ",
+    contact: "Ø§Ù„Ù‡Ø§ØªÙ",
+    email: "Ø§Ù„Ø¨Ø±ÙŠØ¯ Ø§Ù„Ø¥Ù„ÙƒØªØ±ÙˆÙ†ÙŠ",
+    unknown: "ØºÙŠØ± Ù…ØªÙˆÙØ±",
+    account: "Ø¥Ø¯Ø§Ø±Ø© Ø§Ù„Ø­Ø³Ø§Ø¨",
+    eventsLink: "Ø§Ø³ØªÙƒØ´Ø§Ù Ø§Ù„Ø£Ù†Ø´Ø·Ø©",
+    mediaLink: "Ù…Ø±ÙƒØ² Ø§Ù„ÙˆØ³Ø§Ø¦Ø·",
+    overview: "Ù†Ø¸Ø±Ø© Ø¹Ø§Ù…Ø©",
+    payments: "Ø§Ù„Ù…Ø¯ÙÙˆØ¹Ø§Øª",
+    income: "Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ù…Ø¯Ø§Ø®ÙŠÙ„",
+    expenses: "Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ù…ØµØ§Ø±ÙŠÙ",
+    transactions: "Ø§Ù„Ù…Ø¹Ø§Ù…Ù„Ø§Øª",
+    paymentHistory: "Ø³Ø¬Ù„ Ø§Ù„Ù…Ø¯ÙÙˆØ¹Ø§Øª",
+    noPayments: "Ù„Ø§ ØªÙˆØ¬Ø¯ Ù…Ø¹Ø§Ù…Ù„Ø§Øª Ù…Ø³Ø¬Ù„Ø© Ø­Ø§Ù„ÙŠØ§Ù‹.",
+    date: "Ø§Ù„ØªØ§Ø±ÙŠØ®",
+    type: "Ø§Ù„ÙˆØµÙ",
+    amount: "Ø§Ù„Ù…Ø¨Ù„Øº",
+    period: "Ø§Ù„ÙØªØ±Ø© Ø§Ù„Ù…Ø´Ù…ÙˆÙ„Ø©",
+    membershipFee: "Ù…Ø¹Ù„ÙˆÙ… Ø§Ù„Ø¹Ø¶ÙˆÙŠØ©",
+    events: "ÙØ¹Ø§Ù„ÙŠØ§ØªÙŠ",
+    upcoming: "Ø§Ù„Ù‚Ø§Ø¯Ù…Ø©",
+    noUpcoming: "Ù„Ø§ ØªÙˆØ¬Ø¯ ÙØ¹Ø§Ù„ÙŠØ§Øª Ù‚Ø§Ø¯Ù…Ø© Ø¶Ù…Ù† ØªØ³Ø¬ÙŠÙ„Ø§ØªÙƒ.",
+    noEvents: "Ù„Ù… ØªØ³Ø¬Ù„ ÙÙŠ Ø£ÙŠ ÙØ¹Ø§Ù„ÙŠØ© Ø¨Ø¹Ø¯.",
+    registration: "Ø§Ù„ØªØ³Ø¬ÙŠÙ„",
+    projects: "Ù…Ø´Ø§Ø±ÙŠØ¹ÙŠ",
+    noProjects: "Ù„Ø§ ØªÙˆØ¬Ø¯ Ù…Ø´Ø§Ø±ÙŠØ¹ Ù…Ø³Ù†Ø¯Ø© Ø¥Ù„ÙŠÙƒ Ø­Ø§Ù„ÙŠØ§Ù‹.",
+    role: "Ø§Ù„Ø¯ÙˆØ±",
+    deadline: "Ø§Ù„Ù…ÙˆØ¹Ø¯ Ø§Ù„Ù†Ù‡Ø§Ø¦ÙŠ",
+    notifications: "Ø¢Ø®Ø± Ø§Ù„Ø¥Ø´Ø¹Ø§Ø±Ø§Øª",
+    noNotifications: "Ù„Ø§ ØªÙˆØ¬Ø¯ Ø¥Ø´Ø¹Ø§Ø±Ø§Øª Ø¬Ø¯ÙŠØ¯Ø©.",
+    viewAll: "Ø¹Ø±Ø¶ Ø§Ù„ÙƒÙ„",
+    open: "ÙØªØ­",
+    opportunities: "Ø§ÙƒØªØ´Ù Ø§Ù„Ø£Ù†Ø´Ø·Ø©",
+    noMemberNumber: "Ù‚ÙŠØ¯ Ø§Ù„ØªØ®ØµÙŠØµ",
+    membership: "Ø§Ù„Ø¹Ø¶ÙˆÙŠØ©",
+    registered: "Ù…Ø³Ø¬Ù„",
+    activity: "Ø§Ù„Ù†Ø´Ø§Ø·",
+    nextStep: "Ø®Ø·ÙˆØªÙƒ Ø§Ù„Ù‚Ø§Ø¯Ù…Ø©",
+    completeProfile: "Ø£ÙƒÙ…Ù„ Ø¨ÙŠØ§Ù†Ø§ØªÙƒ Ø§Ù„Ø´Ø®ØµÙŠØ© ÙˆØ§ÙƒØªØ´Ù Ø£Ù†Ø´Ø·Ø© Ø§Ù„Ù†Ø§Ø¯ÙŠ.",
+    explore: "Ø§ÙƒØªØ´Ù CTGC",
+    incomeLabel: "Ù…Ø¯Ø§Ø®ÙŠÙ„",
+    expenseLabel: "Ù…ØµØ§Ø±ÙŠÙ",
+    valid: "Ø¹Ø¶ÙˆÙŠØªÙƒ Ø³Ø§Ø±ÙŠØ© Ø§Ù„Ù…ÙØ¹ÙˆÙ„.",
+    notActive: "Ø¹Ø¶ÙˆÙŠØªÙƒ ØºÙŠØ± Ù†Ø´Ø·Ø© Ø­Ø§Ù„ÙŠØ§Ù‹.",
+    daysRemaining: "Ø£ÙŠØ§Ù… Ù…ØªØ¨Ù‚ÙŠØ©",
+    expiredOn: "Ø§Ù†ØªÙ‡Øª ØµÙ„Ø§Ø­ÙŠØ© Ø§Ù„Ø¹Ø¶ÙˆÙŠØ©",
+    noExpiry: "Ù„Ù… ÙŠØªÙ… ØªØ­Ø¯ÙŠØ¯ ØªØ§Ø±ÙŠØ® Ø§Ù„Ø§Ù†ØªÙ‡Ø§Ø¡",
+  },
+};
+
+function dateLabel(value: string | null, locale: string) {
+  if (!value) return "â€”";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "â€”"
+    : new Intl.DateTimeFormat(locale, {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(date);
+}
+
+function amountLabel(value: number, currency: string, locale: string) {
+  return `${new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  }).format(Number(value) || 0)} ${currency}`;
+}
+
+function statusText(status: string, t: (typeof copy)["fr"]) {
+  const labels: Record<string, string> = {
+    active: t.active,
+    pending: t.pending,
+    expired: t.expired,
+    suspended: t.suspended,
+    rejected: t.rejected,
+  };
+  return labels[status.toLowerCase()] ?? status;
+}
+
+export function MemberPortal(props: Props) {
+  const { language } = useLanguage();
+  const locale =
+    language === "ar" ? "ar-TN" : language === "en" ? "en-GB" : "fr-TN";
+  const t = copy[language];
+  const isRtl = language === "ar";
+
+  const eventById = useMemo(
+    () => new Map(props.events.map((event) => [event.id, event])),
+    [props.events],
+  );
+
+  const projectById = useMemo(
+    () => new Map(props.projects.map((project) => [project.id, project])),
+    [props.projects],
+  );
+
+  const paymentSummary = useMemo(() => {
+    return props.transactions.reduce(
+      (totals, transaction) => {
+        const amount = Number(transaction.amount) || 0;
+        if (transaction.direction === "income") totals.income += amount;
+        if (transaction.direction === "expense") totals.expenses += amount;
+        return totals;
+      },
+      { income: 0, expenses: 0 },
+    );
+  }, [props.transactions]);
+
+  const upcomingEvents = useMemo(() => {
+    const now = new Date().getTime();
+    return props.registrations
+      .map((registration) => ({
+        registration,
+        event: eventById.get(registration.event_id),
+      }))
+      .filter(({ event }) => {
+        if (!event) return false;
+        const date = new Date(event.start_date).getTime();
+        return !Number.isNaN(date) && date >= now;
+      })
+      .sort(
+        (a, b) =>
+          new Date(a.event!.start_date).getTime() -
+          new Date(b.event!.start_date).getTime(),
+      );
+  }, [props.registrations, eventById]);
+
+  const unreadCount = props.notifications.filter(
+    (notification) => !notification.is_read,
+  ).length;
+
+  const active = props.member.status === "active";
+  const expiryDate = props.member.expires_at
+    ? new Date(props.member.expires_at)
+    : null;
+  const daysRemaining =
+    expiryDate && !Number.isNaN(expiryDate.getTime())
+      ? Math.ceil(
+          (expiryDate.getTime() - new Date().setHours(0, 0, 0, 0)) /
+            (1000 * 60 * 60 * 24),
+        )
+      : null;
+
+  const statusLabel = statusText(props.member.status, t);
+
+  return (
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-7">
+      {/* Welcome header */}
+      <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full bg-amber-100/60 blur-3xl" />
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div>
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-[#987027]">
+              <Sparkles className="h-3.5 w-3.5" />
+              CTGC Â· Espace membre
+            </div>
+            <h2 className="text-2xl font-black tracking-tight text-[#10233F] sm:text-3xl">
+              {t.greeting}, {props.fullName.split(" ")[0]}
+            </h2>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">
+              {t.subtitle}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/events"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#10233F] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1b3b63]"
+            >
+              {t.eventsLink}
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/account"
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              {t.account}
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Membership card and profile */}
+      <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
+        <section className="relative isolate overflow-hidden rounded-2xl bg-gradient-to-br from-[#10233F] via-[#17375D] to-[#0C1B31] p-6 text-white shadow-lg sm:p-8">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full border-[32px] border-white/[0.04]" />
+          <div className="pointer-events-none absolute -bottom-24 -left-12 h-56 w-56 rounded-full bg-[#C49A42]/10 blur-2xl" />
+
+          <div className="relative flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#D6AD55]">
+                Club Tunisien du GÃ©nie Civil
+              </p>
+              <h2 className="mt-3 text-2xl font-black">{t.memberCard}</h2>
+              <p className="mt-1 text-sm text-blue-100">{props.fullName}</p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/10 p-3">
+              <IdCard className="h-7 w-7 text-[#D6AD55]" />
+            </div>
+          </div>
+
+          <div className="relative mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+            <div>
+              <p className="text-xs text-blue-200">{t.memberNumber}</p>
+              <p className="mt-1 break-all text-lg font-bold tracking-wider">
+                {props.member.membership_number ?? t.noMemberNumber}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-blue-200">{t.status}</p>
+              <span
+                className={`mt-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                  active
+                    ? "bg-emerald-300 text-emerald-950"
+                    : "bg-white/15 text-white"
+                }`}
+              >
+                {active ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : (
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                )}
+                {statusLabel}
+              </span>
+            </div>
+            <div>
+              <p className="text-xs text-blue-200">{t.joined}</p>
+              <p className="mt-1 font-semibold">
+                {dateLabel(props.member.joined_at, locale)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-blue-200">{t.expires}</p>
+              <p className="mt-1 font-semibold">
+                {dateLabel(props.member.expires_at, locale)}
+              </p>
+            </div>
+          </div>
+
+          <div className="relative mt-7 flex items-center justify-between gap-3 border-t border-white/15 pt-4 text-xs text-blue-100">
+            <span>CTGC Â· Tunisie</span>
+            <span className="font-semibold tracking-wider">
+              {props.member.membership_number ?? "CTGC MEMBER"}
+            </span>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <div className="rounded-lg bg-amber-50 p-2">
+                <Activity className="h-5 w-5 text-[#B68D38]" />
+              </div>
+              <h2 className="font-bold text-[#10233F]">{t.profile}</h2>
+            </div>
+            <Link
+              href="/account"
+              className="text-xs font-semibold text-[#9A742C] hover:underline"
+            >
+              {t.account}
+            </Link>
+          </div>
+
+          <div className="mt-6 space-y-5">
+            <div className="flex min-w-0 items-start gap-3">
+              <Mail className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+              <div className="min-w-0">
+                <p className="text-xs text-slate-500">{t.email}</p>
+                <p className="mt-1 break-all text-sm font-medium text-slate-800">
+                  {props.email || t.unknown}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <Phone className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+              <div>
+                <p className="text-xs text-slate-500">{t.contact}</p>
+                <p className="mt-1 text-sm font-medium text-slate-800">
+                  {props.phone || t.unknown}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div
+            className={`mt-6 rounded-xl p-4 text-sm leading-6 ${
+              active
+                ? "bg-emerald-50 text-emerald-800"
+                : "bg-amber-50 text-amber-800"
+            }`}
+          >
+            <div className="flex items-start gap-2">
+              {active ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              ) : (
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              )}
+              <p>{active ? t.valid : t.notActive}</p>
+            </div>
+            {active && daysRemaining !== null && daysRemaining >= 0 && (
+              <p className="mt-2 text-xs font-semibold">
+                {daysRemaining} {t.daysRemaining}
+              </p>
+            )}
+            {active && daysRemaining !== null && daysRemaining < 0 && (
+              <p className="mt-2 text-xs font-semibold">{t.expiredOn}</p>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* At-a-glance metrics */}
+      <section>
+        <div className="mb-4 flex items-center gap-2">
+          <Activity className="h-5 w-5 text-[#B68D38]" />
+          <h2 className="text-lg font-bold text-[#10233F]">{t.overview}</h2>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-slate-500">{t.membership}</span>
+              <IdCard className="h-5 w-5 text-[#B68D38]" />
+            </div>
+            <p className="mt-3 text-lg font-black text-[#10233F]">
+              {statusLabel}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              {props.member.membership_number ?? t.noMemberNumber}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-slate-500">{t.events}</span>
+              <CalendarDays className="h-5 w-5 text-[#B68D38]" />
+            </div>
+            <p className="mt-3 text-3xl font-black text-[#10233F]">
+              {props.registrations.length}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              {upcomingEvents.length} {t.upcoming.toLowerCase()}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-slate-500">{t.projects}</span>
+              <FolderKanban className="h-5 w-5 text-[#B68D38]" />
+            </div>
+            <p className="mt-3 text-3xl font-black text-[#10233F]">
+              {props.assignments.length}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">{t.activity}</p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-slate-500">{t.notifications}</span>
+              <Bell className="h-5 w-5 text-[#B68D38]" />
+            </div>
+            <p className="mt-3 text-3xl font-black text-[#10233F]">
+              {unreadCount}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">{t.viewAll}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Payments */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Wallet className="h-5 w-5 text-[#B68D38]" />
+            <h2 className="text-lg font-bold text-[#10233F]">
+              {t.paymentHistory}
+            </h2>
+          </div>
+          <span className="text-xs text-slate-400">
+            {props.transactions.length} {t.transactions.toLowerCase()}
+          </span>
+        </div>
+
+        <div className="mb-5 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl bg-emerald-50 p-4">
+            <div className="flex items-center gap-2 text-xs font-medium text-emerald-700">
+              <CreditCard className="h-4 w-4" />
+              {t.income}
+            </div>
+            <p className="mt-2 text-xl font-black text-emerald-800">
+              {amountLabel(
+                paymentSummary.income,
+                props.transactions[0]?.currency ?? "TND",
+                locale,
+              )}
+            </p>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-4">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+              <Wallet className="h-4 w-4" />
+              {t.expenses}
+            </div>
+            <p className="mt-2 text-xl font-black text-slate-800">
+              {amountLabel(
+                paymentSummary.expenses,
+                props.transactions[0]?.currency ?? "TND",
+                locale,
+              )}
+            </p>
+          </div>
+        </div>
+
+        {props.transactions.length === 0 ? (
+          <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">
+            {t.noPayments}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[650px] text-sm">
+              <thead className="border-b border-slate-100 text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-3 py-3 text-start">{t.date}</th>
+                  <th className="px-3 py-3 text-start">{t.type}</th>
+                  <th className="px-3 py-3 text-start">{t.period}</th>
+                  <th className="px-3 py-3 text-end">{t.amount}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {props.transactions.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="border-b border-slate-50 last:border-0"
+                  >
+                    <td className="whitespace-nowrap px-3 py-3 text-slate-600">
+                      {dateLabel(item.transaction_date, locale)}
+                    </td>
+                    <td className="px-3 py-3 font-medium text-slate-800">
+                      {item.category ||
+                        item.description ||
+                        (item.transaction_type === "membership_fee"
+                          ? t.membershipFee
+                          : item.transaction_type)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-slate-500">
+                      {item.membership_period_start &&
+                      item.membership_period_end
+                        ? `${dateLabel(item.membership_period_start, locale)} â€“ ${dateLabel(item.membership_period_end, locale)}`
+                        : "â€”"}
+                    </td>
+                    <td
+                      className={`whitespace-nowrap px-3 py-3 text-end font-bold ${
+                        item.direction === "income"
+                          ? "text-emerald-700"
+                          : "text-slate-800"
+                      }`}
+                    >
+                      {item.direction === "income" ? "+" : "âˆ’"}
+                      {amountLabel(item.amount, item.currency, locale)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Events and projects */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-5 w-5 text-[#B68D38]" />
+              <h2 className="text-lg font-bold text-[#10233F]">{t.events}</h2>
+            </div>
+            <Link
+              href="/events"
+              className="text-xs font-semibold text-[#9A742C] hover:underline"
+            >
+              {t.eventsLink}
+            </Link>
+          </div>
+
+          {props.registrations.length === 0 ? (
+            <div className="rounded-xl bg-slate-50 p-5">
+              <p className="text-sm text-slate-500">{t.noEvents}</p>
+              <Link
+                href="/events"
+                className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#9A742C]"
+              >
+                {t.opportunities}
+                <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {props.registrations.map((registration) => {
+                const event = eventById.get(registration.event_id);
+                const title = event
+                  ? language === "en"
+                    ? event.title_en || event.title_fr
+                    : event.title_fr
+                  : "CTGC";
+
+                const location = event
+                  ? language === "en"
+                    ? event.location_en || event.location_fr
+                    : event.location_fr
+                  : null;
+
+                return (
+                  <div
+                    key={registration.id}
+                    className="rounded-xl border border-slate-100 p-4 transition hover:border-amber-200"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-semibold text-slate-800">{title}</p>
+                      <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-[#987027]">
+                        {registration.registration_status}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <CalendarDays className="h-3.5 w-3.5" />
+                        {dateLabel(
+                          event?.start_date ?? registration.registered_at,
+                          locale,
+                        )}
+                      </span>
+                      {location && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5" />
+                          {location}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {props.registrations.length > 0 && (
+            <div className="mt-5 rounded-xl bg-blue-50/70 p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#10233F]">
+                <Clock3 className="h-4 w-4 text-[#B68D38]" />
+                {t.upcoming}
+              </div>
+              <p className="mt-1 text-sm text-slate-600">
+                {upcomingEvents.length > 0
+                  ? `${upcomingEvents.length} ${t.upcoming.toLowerCase()}`
+                  : t.noUpcoming}
+              </p>
+              {upcomingEvents[0]?.event && (
+                <p className="mt-2 text-sm font-semibold text-[#10233F]">
+                  {language === "en"
+                    ? upcomingEvents[0].event.title_en ||
+                      upcomingEvents[0].event.title_fr
+                    : upcomingEvents[0].event.title_fr}
+                  <span className="ms-2 text-xs font-normal text-slate-500">
+                    {dateLabel(upcomingEvents[0].event.start_date, locale)}
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-5 flex items-center gap-2">
+            <FolderKanban className="h-5 w-5 text-[#B68D38]" />
+            <h2 className="text-lg font-bold text-[#10233F]">{t.projects}</h2>
+          </div>
+
+          {props.assignments.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">
+              {t.noProjects}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {props.assignments.map((assignment) => {
+                const project = projectById.get(assignment.project_id);
+                const title = project
+                  ? language === "en"
+                    ? project.title_en || project.title_fr
+                    : project.title_fr
+                  : "CTGC project";
+
+                return (
+                  <div
+                    key={assignment.id}
+                    className="rounded-xl border border-slate-100 p-4"
+                  >
+                    <p className="font-semibold text-slate-800">{title}</p>
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
+                      <span>
+                        {t.role}: {assignment.project_role || t.unknown}
+                      </span>
+                      {project?.deadline && (
+                        <span>
+                          {t.deadline}: {dateLabel(project.deadline, locale)}
+                        </span>
+                      )}
+                      {project?.status && (
+                        <span className="rounded-full bg-slate-100 px-2 py-1">
+                          {project.status}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Notifications */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Bell className="h-5 w-5 text-[#B68D38]" />
+            <h2 className="text-lg font-bold text-[#10233F]">
+              {t.notifications}
+            </h2>
+            {unreadCount > 0 && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                {unreadCount}
+              </span>
+            )}
+          </div>
+          <Link
+            href="/protected/notifications"
+            className="text-xs font-semibold text-[#9A742C] hover:underline"
+          >
+            {t.viewAll}
+          </Link>
+        </div>
+
+        {props.notifications.length === 0 ? (
+          <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">
+            {t.noNotifications}
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {props.notifications.map((item) => (
+              <div
+                key={item.id}
+                className={`flex items-start gap-3 py-4 ${
+                  item.is_read ? "" : "rounded-lg bg-amber-50/50 px-3"
+                }`}
+              >
+                <span
+                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                    item.is_read ? "bg-slate-300" : "bg-[#C49A42]"
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-800">
+                    {item.title}
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-slate-500">
+                    {item.message}
+                  </p>
+                  <p className="mt-2 text-[11px] text-slate-400">
+                    {dateLabel(item.created_at, locale)}
+                  </p>
+                </div>
+                {item.href && (
+                  <Link
+                    href={item.href}
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#9A742C] hover:underline"
+                  >
+                    {t.open}
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Member call to action */}
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-[#D8C18F]/50 bg-gradient-to-r from-[#10233F] to-[#1B3B63] p-6 text-white sm:flex-row sm:items-center sm:p-7">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#D6AD55]">
+            CTGC Â· Community
+          </p>
+          <h2 className="mt-2 text-xl font-black">{t.nextStep}</h2>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100">
+            {t.completeProfile}
+          </p>
+        </div>
+        <Link
+          href="/events"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#D6AD55] px-5 py-3 text-sm font-bold text-[#10233F] transition hover:bg-[#E5C477]"
+        >
+          {t.explore}
+          <ArrowUpRight className="h-4 w-4" />
+        </Link>
+      </section>
+    </div>
+  );
+}
+
+
+===== app\protected\layout.tsx =====
+
+import { connection } from "next/server";
+import { AuthButton } from "@/components/auth-button";
+import { ThemeSwitcher } from "@/components/theme-switcher";
+import { AdminSidebar } from "@/components/admin-sidebar";
+import { NotificationBell } from "@/components/notification-bell";
+import Link from "next/link";
+import { Suspense } from "react";
+
+export default async function ProtectedLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  await connection();
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="border-b">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+          <Link href="/protected" className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
+              C
+            </div>
+
+            <div>
+              <div className="font-bold tracking-tight">CTGC</div>
+              <div className="text-xs text-muted-foreground">
+                Administration Portal
+              </div>
+            </div>
+          </Link>
+
+          <div className="flex items-center gap-4">
+            <Suspense fallback={null}>
+              <NotificationBell />
+            </Suspense>
+
+            <ThemeSwitcher />
+
+            <Suspense>
+              <AuthButton />
+            </Suspense>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto flex max-w-7xl flex-col md:flex-row">
+        <aside className="w-full border-b p-4 md:min-h-[calc(100vh-65px)] md:w-64 md:border-b-0 md:border-r">
+          <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Administration
+          </p>
+
+          <AdminSidebar />
+
+          <div className="mt-8 hidden rounded-lg bg-muted p-4 md:block">
+            <p className="text-sm font-semibold">CTGC Admin</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Manage your organization&apos;s recruitment, membership and finances.
+            </p>
+          </div>
+        </aside>
+
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          {children}
+        </main>
+      </div>
+
+      <footer className="border-t px-4 py-5 text-center text-xs text-muted-foreground">
+        Club Tunisien du GÃ©nie Civil Â· Administration Portal
+      </footer>
+    </div>
+  );
+}
+
+
+===== app\protected\members\page.tsx =====
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import {
+  renewMemberAction,
+  updateMemberStatusAction,
+} from "./member-actions";
+
+export const instant = false;
+
+type Member = {
+  id: string;
+  user_id: string;
+  membership_number: string | null;
+  status: "pending" | "active" | "suspended" | "expired" | "rejected";
+  joined_at: string | null;
+  expires_at: string | null;
+  internal_notes: string | null;
+  created_at: string;
+  updated_at: string;
+  full_name: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  email: string | null;
+};
+
+type SearchResponse = {
+  success: boolean;
+  total: number;
+  limit: number;
+  offset: number;
+  members: Member[];
+  message?: string;
+};
+
+type PageProps = {
+  searchParams: Promise<{
+    search?: string;
+    status?: string;
+    page?: string;
+    success?: string;
+    error?: string;
+  }>;
+};
+
+const PAGE_SIZE = 15;
+
+const statuses = [
+  "active",
+  "pending",
+  "suspended",
+  "expired",
+  "rejected",
+] as const;
+
+type MemberStatus = (typeof statuses)[number];
+
+const statusLabels: Record<MemberStatus, string> = {
+  active: "Active",
+  pending: "Pending",
+  suspended: "Suspended",
+  expired: "Expired",
+  rejected: "Rejected",
+};
+
+const statusStyles: Record<MemberStatus, string> = {
+  active: "bg-green-100 text-green-800",
+  pending: "bg-yellow-100 text-yellow-800",
+  suspended: "bg-red-100 text-red-800",
+  expired: "bg-gray-100 text-gray-700",
+  rejected: "bg-gray-100 text-gray-700",
+};
+
+function isMemberStatus(value: string): value is MemberStatus {
+  return statuses.includes(value as MemberStatus);
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "â€”";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "â€”";
+
+  return new Intl.DateTimeFormat("fr-TN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function buildPageUrl(page: number, search: string, status: string) {
+  const params = new URLSearchParams();
+  if (search) params.set("search", search);
+  if (status) params.set("status", status);
+  params.set("page", String(page));
+  return `/protected/members?${params.toString()}`;
+}
+
+export default async function MembersPage({ searchParams }: PageProps) {
+  const params = await searchParams;
+
+  const search = params.search?.trim().slice(0, 200) ?? "";
+  const status =
+    params.status && isMemberStatus(params.status) ? params.status : "";
+
+  const parsedPage = Number(params.page ?? "1");
+  const requestedPage =
+    Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const offset = (requestedPage - 1) * PAGE_SIZE;
+
+  const supabase = await createClient();
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+
+  if (claimsError || !claimsData?.claims) {
+    redirect("/auth/login");
+  }
+
+  const { data, error } = await supabase.rpc("admin_search_members", {
+    p_search: search || null,
+    p_status: status || null,
+    p_limit: PAGE_SIZE,
+    p_offset: offset,
+  });
+
+  const result = data as SearchResponse | null;
+  const rpcFailed = !error && result?.success === false;
+  const errorMessage =
+    error?.message ||
+    (rpcFailed
+      ? result?.message || "The membership search could not be completed."
+      : "");
+
+  const members =
+    !errorMessage && Array.isArray(result?.members) ? result.members : [];
+
+  const parsedTotal = Number(result?.total ?? 0);
+  const total =
+    Number.isFinite(parsedTotal) && parsedTotal > 0
+      ? Math.floor(parsedTotal)
+      : 0;
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(requestedPage, totalPages);
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm text-muted-foreground">CTGC Administration</p>
+          <h1 className="text-3xl font-bold tracking-tight">
+            Membership Management
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Manage member accounts, membership numbers and membership status.
+          </p>
+        </div>
+        <Link
+          href="/protected"
+          className="text-sm font-medium text-primary hover:underline"
+        >
+          Back to Dashboard
+        </Link>
+      </div>
+
+      {params.success && (
+        <div className="rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-800" role="status">
+          {params.success}
+        </div>
+      )}
+      {params.error && (
+        <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800" role="alert">
+          {params.error}
+        </div>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Total Members</p>
+          <p className="mt-2 text-3xl font-bold">{total}</p>
+        </div>
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Current Filter</p>
+          <p className="mt-2 text-xl font-semibold">
+            {status ? statusLabels[status] : "All statuses"}
+          </p>
+        </div>
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Current Page</p>
+          <p className="mt-2 text-3xl font-bold">
+            {currentPage} / {totalPages}
+          </p>
+        </div>
+        <div className="rounded-xl border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Displayed Members</p>
+          <p className="mt-2 text-3xl font-bold">{members.length}</p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border bg-card p-5">
+        <h2 className="mb-4 text-lg font-semibold">Search and Filter</h2>
+        <form
+          action="/protected/members"
+          method="GET"
+          className="grid gap-4 md:grid-cols-[1fr_220px_auto_auto]"
+        >
+          <input
+            type="search"
+            name="search"
+            defaultValue={search}
+            maxLength={200}
+            placeholder="Name, email, phone or membership number..."
+            className="h-10 rounded-md border bg-background px-3 text-sm"
+          />
+          <select
+            name="status"
+            defaultValue={status}
+            className="h-10 rounded-md border bg-background px-3 text-sm"
+          >
+            <option value="">All statuses</option>
+            {statuses.map((item) => (
+              <option key={item} value={item}>
+                {statusLabels[item]}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className="h-10 rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90"
+          >
+            Search
+          </button>
+          <Link
+            href="/protected/members"
+            className="flex h-10 items-center justify-center rounded-md border px-5 text-sm font-medium hover:bg-muted"
+          >
+            Clear
+          </Link>
+        </form>
+      </div>
+
+      {errorMessage ? (
+        <div className="rounded-xl border border-red-300 bg-red-50 p-5 text-sm text-red-800">
+          <p className="font-semibold">Unable to load memberships</p>
+          <p className="mt-2">{errorMessage}</p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <div className="flex items-center justify-between border-b p-5">
+            <div>
+              <h2 className="font-semibold">Members Directory</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {total} membership record{total === 1 ? "" : "s"} found
+              </p>
+            </div>
+          </div>
+
+          {members.length === 0 ? (
+            <div className="p-12 text-center">
+              <h3 className="font-semibold">No members found</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Try changing your search or status filter.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr>
+                      <th className="px-5 py-4 font-medium">Member</th>
+                      <th className="px-5 py-4 font-medium">Membership Number</th>
+                      <th className="px-5 py-4 font-medium">Status</th>
+                      <th className="px-5 py-4 font-medium">Joined</th>
+                      <th className="px-5 py-4 font-medium">Expires</th>
+                      <th className="min-w-[270px] px-5 py-4 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {members.map((member) => {
+                      const memberStatus = isMemberStatus(member.status)
+                        ? member.status
+                        : null;
+
+                      return (
+                        <tr key={member.id} className="align-top hover:bg-muted/30">
+                          <td className="px-5 py-4">
+                            <p className="font-medium">
+                              {member.full_name || "Unnamed member"}
+                            </p>
+                            <p className="mt-1 text-muted-foreground">
+                              {member.email || "No email"}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {member.phone || "No phone"}
+                            </p>
+                          </td>
+                          <td className="px-5 py-4 font-medium">
+                            {member.membership_number || "Not assigned"}
+                          </td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                                memberStatus
+                                  ? statusStyles[memberStatus]
+                                  : "bg-gray-100 text-gray-700"
+                              }`}
+                            >
+                              {memberStatus
+                                ? statusLabels[memberStatus]
+                                : member.status || "Unknown"}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4">{formatDate(member.joined_at)}</td>
+                          <td className="px-5 py-4">{formatDate(member.expires_at)}</td>
+                          <td className="px-5 py-4">
+                            <div className="space-y-3">
+                              <Link
+                                href={`/protected/members/${member.id}`}
+                                className="inline-flex rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
+                              >
+                               View Profile
+                              </Link>
+                                
+                              {memberStatus === "active" && (
+                                <form action={updateMemberStatusAction} className="space-y-2">
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <input type="hidden" name="new_status" value="suspended" />
+                                  <input
+                                    name="note"
+                                    maxLength={500}
+                                    placeholder="Reason (optional)"
+                                    className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                                    formNoValidate
+                                  >
+                                    Suspend
+                                  </button>
+                                </form>
+                              )}
+
+                              {memberStatus === "suspended" && (
+                                <form action={updateMemberStatusAction} className="space-y-2">
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <input type="hidden" name="new_status" value="active" />
+                                  <input
+                                    name="note"
+                                    maxLength={500}
+                                    placeholder="Reactivation note (optional)"
+                                    className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                                  >
+                                    Reactivate (12 months)
+                                  </button>
+                                </form>
+                              )}
+
+                              {memberStatus === "pending" && (
+                                <form action={updateMemberStatusAction} className="space-y-2">
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <input type="hidden" name="new_status" value="rejected" />
+                                  <input
+                                    name="note"
+                                    maxLength={500}
+                                    placeholder="Rejection reason (optional)"
+                                    className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                                  >
+                                    Reject membership
+                                  </button>
+                                </form>
+                              )}
+
+                              {(memberStatus === "active" || memberStatus === "expired") && (
+                                <form action={renewMemberAction}>
+                                  <input type="hidden" name="member_id" value={member.id} />
+                                  <button
+                                    type="submit"
+                                    className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                                  >
+                                    Renew for 12 months
+                                  </button>
+                                </form>
+                              )}
+
+                              {!["active", "pending", "suspended", "expired"].includes(memberStatus ?? "") && (
+                                <span className="text-xs text-muted-foreground">No available actions</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-col gap-3 border-t p-5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-muted-foreground">
+                  Showing {offset + 1}â€“{Math.min(offset + members.length, total)} of {total}
+                </p>
+                <div className="flex items-center gap-2">
+                  {currentPage > 1 && (
+                    <Link
+                      href={buildPageUrl(currentPage - 1, search, status)}
+                      className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+                    >
+                      Previous
+                    </Link>
+                  )}
+                  <span className="px-2 text-sm">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  {currentPage < totalPages && (
+                    <Link
+                      href={buildPageUrl(currentPage + 1, search, status)}
+                      className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+                    >
+                      Next
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+===== app\protected\members\member-actions.ts =====
+
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function redirectWithMessage(
+  type: "success" | "error",
+  message: string
+): never {
+  redirect(`/protected/members?${type}=${encodeURIComponent(message)}`);
+}
+
+async function getAdminClient() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+
+  if (error || !data?.claims) {
+    redirect("/auth/login");
+  }
+
+  return supabase;
+}
+
+export async function updateMemberStatusAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const newStatus = String(formData.get("new_status") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 500);
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (!["active", "suspended", "rejected"].includes(newStatus)) {
+    redirectWithMessage("error", "Invalid membership status.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_status",
+    {
+      p_member_id: memberId,
+      p_new_status: newStatus,
+      p_note: note || null,
+    }
+  );
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || data.success !== true) {
+    redirectWithMessage(
+      "error",
+      data?.message || "The membership status could not be updated."
+    );
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage(
+    "success",
+    `Membership status changed to ${newStatus}.`
+  );
+}
+
+export async function renewMemberAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc("renew_membership", {
+    p_member_id: memberId,
+  });
+
+  if (error) redirectWithMessage("error", error.message);
+
+  if (!data || (Array.isArray(data) && data.length === 0)) {
+    redirectWithMessage("error", "The membership could not be renewed.");
+  }
+
+  revalidatePath("/protected/members");
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected");
+
+  redirectWithMessage("success", "Membership renewed for 12 months.");
+}
+
+export async function updateMemberNotesAction(formData: FormData) {
+  const memberId = String(formData.get("member_id") ?? "");
+  const notes = String(formData.get("internal_notes") ?? "").trim();
+
+  if (!uuidPattern.test(memberId)) {
+    redirectWithMessage("error", "Invalid membership record.");
+  }
+
+  if (notes.length > 5000) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        "Notes must not exceed 5,000 characters."
+      )}`
+    );
+  }
+
+  const supabase = await getAdminClient();
+
+  const { data, error } = await supabase.rpc(
+    "admin_update_member_notes",
+    {
+      p_member_id: memberId,
+      p_notes: notes || null,
+    }
+  );
+
+  if (error) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        error.message
+      )}`
+    );
+  }
+
+  if (!data || data.success !== true) {
+    redirect(
+      `/protected/members/${memberId}?error=${encodeURIComponent(
+        data?.message || "Unable to save notes."
+      )}`
+    );
+  }
+
+  revalidatePath(`/protected/members/${memberId}`);
+  revalidatePath("/protected/members");
+
+  redirect(
+    `/protected/members/${memberId}?success=${encodeURIComponent(
+      "Administrative notes saved successfully."
+    )}`
+  );
+}
+
+
+===== app\protected\page.tsx =====
+import Link from "next/link";
+import CampaignActions from "./campaign-actions";
+import CampaignForm from "./campaign-form";
+import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import {
+  CalendarDays,
+  Users,
+  UserRoundPlus,
+  Clock,
+  ArrowUpRight,
+  ShieldCheck,
+  AlertCircle,
+  UserCheck,
+  UserX,
+  Hourglass,
+  ExternalLink,
+} from "lucide-react";
+
+export const instant = false;
+
+type Campaign = {
+  id: string;
+  name_fr: string;
+  name_en: string;
+  status: string;
+  start_date: string | null;
+  end_date: string | null;
+  total_applications: number;
+  submitted: number;
+  under_review: number;
+  interview: number;
+  accepted: number;
+  rejected: number;
+  waitlisted: number;
+  withdrawn: number;
+  description_fr: string | null;
+  description_en: string | null;
+};
+
+type Application = {
+  id: string;
+  full_name: string;
+  email: string;
+  status: string;
+  submitted_at: string;
+  campaign_name_fr: string | null;
+  campaign_name_en: string | null;
+};
+
+type DashboardData = {
+  success: boolean;
+  total_campaigns: number;
+  campaigns: Campaign[];
+};
+
+type ApplicationsData = {
+  success: boolean;
+  total_applications: number;
+  applications: Application[];
+};
+
+type MembershipStatistics = {
+  total_members: number;
+  active_members: number;
+  pending_members: number;
+  suspended_members: number;
+  expired_members: number;
+  rejected_members: number;
+  expiring_within_7_days: number;
+  expiring_within_30_days: number;
+  expiring_within_60_days: number;
+  past_expiry_date: number;
+  new_members_last_12_months: number;
+  monthly_membership_growth: {
+    month: string;
+    new_members: number;
+  }[];
+};
+
+type MembershipDashboardData = {
+  success: boolean;
+  generated_at?: string;
+  statistics?: MembershipStatistics;
+  message?: string;
+};
+
+function formatDate(value: string | null) {
+  if (!value) return "â€”";
+
+  return new Intl.DateTimeFormat("fr-TN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value));
+}
+
+function formatMonth(value: string) {
+  const [year, month] = value.split("-");
+  const date = new Date(Number(year), Number(month) - 1, 1);
+
+  return new Intl.DateTimeFormat("fr-TN", {
+    month: "short",
+    year: "2-digit",
+  }).format(date);
+}
+
+function statusLabel(status: string) {
+  const labels: Record<string, string> = {
+    submitted: "Submitted",
+    under_review: "Under review",
+    interview: "Interview",
+    accepted: "Accepted",
+    rejected: "Rejected",
+    waitlisted: "Waitlisted",
+    withdrawn: "Withdrawn",
+    open: "Open",
+    closed: "Closed",
+    draft: "Draft",
+  };
+
+  return labels[status] ?? status.replaceAll("_", " ");
+}
+
+function StatCard({
+  title,
+  value,
+  description,
+  icon: Icon,
+}: {
+  title: string;
+  value: number;
+  description: string;
+  icon: React.ElementType;
+}) {
+  return (
+    <div className="rounded-xl border bg-card p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium text-muted-foreground">{title}</p>
+        <Icon size={19} className="shrink-0 text-muted-foreground" />
+      </div>
+      <p className="mt-3 text-3xl font-bold tabular-nums">{value}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
+function QuickAction({
+  href,
+  title,
+  description,
+}: {
+  href: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group flex items-center justify-between gap-3 rounded-xl border bg-card p-4 transition hover:border-primary/50 hover:bg-muted/40"
+    >
+      <div>
+        <p className="font-semibold">{title}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+      </div>
+      <ArrowUpRight
+        size={18}
+        className="shrink-0 text-muted-foreground transition group-hover:text-primary"
+      />
+    </Link>
+  );
+}
+
+export default async function ProtectedPage() {
+  await connection();
+  const supabase = await createClient();
+
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
+
+  if (authError || !authData?.claims) {
+    redirect("/auth/login");
+  }
+
+  const [
+    { data: campaignResult, error: campaignError },
+    { data: applicationResult, error: applicationError },
+    { data: membershipResult, error: membershipError },
+  ] = await Promise.all([
+    supabase.rpc("get_recruitment_campaign_dashboard"),
+    supabase.rpc("search_recruitment_applications", {
+      p_limit: 5,
+      p_offset: 0,
+    }),
+    supabase.rpc("get_membership_dashboard"),
+  ]);
+
+  const dashboard = campaignResult as DashboardData | null;
+  const applicationData = applicationResult as ApplicationsData | null;
+  const membershipDashboard =
+    membershipResult as MembershipDashboardData | null;
+  const membershipStats = membershipDashboard?.statistics;
+
+  const hasAdminError = campaignError || !dashboard?.success;
+
+  if (hasAdminError) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-xl border border-destructive/30 p-6">
+        <div className="flex items-center gap-3">
+          <AlertCircle className="text-destructive" />
+          <h1 className="text-lg font-semibold">
+            Administrator access required
+          </h1>
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Your session is active, but the database did not authorize access
+          to the administration dashboard.
+        </p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {campaignError?.message ?? "Unable to retrieve dashboard data."}
+        </p>
+      </div>
+    );
+  }
+
+  const campaigns = dashboard.campaigns ?? [];
+  const applications = applicationData?.applications ?? [];
+  const totalApplications = applicationData?.total_applications ?? 0;
+
+  const openCampaigns = campaigns.filter(
+    (campaign) => campaign.status === "open",
+  ).length;
+
+  const pendingApplications = campaigns.reduce(
+    (total, campaign) =>
+      total + campaign.submitted + campaign.under_review,
+    0,
+  );
+
+  const growth = membershipStats?.monthly_membership_growth ?? [];
+  const maxGrowth = Math.max(1, ...growth.map((item) => item.new_members));
+
+  return (
+    <div className="space-y-8">
+      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <div className="flex items-center gap-2">
+            <ShieldCheck size={20} className="text-primary" />
+            <span className="text-sm font-medium text-muted-foreground">
+              Super Admin Workspace
+            </span>
+          </div>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight">
+            Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            CTGC administration overview and operational activity.
+          </p>
+        </div>
+
+        <div className="rounded-lg border px-4 py-2 text-sm">
+          <span className="text-muted-foreground">System status: </span>
+          <span className="font-medium text-green-600">Connected</span>
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-xl font-semibold">Membership overview</h2>
+          <p className="text-sm text-muted-foreground">
+            Current membership statistics from the CTGC database.
+          </p>
+        </div>
+
+        {membershipError || !membershipDashboard?.success || !membershipStats ? (
+          <div className="rounded-xl border border-destructive/30 p-5">
+            <div className="flex items-center gap-2">
+              <AlertCircle size={18} className="text-destructive" />
+              <p className="font-medium">Membership statistics unavailable</p>
+            </div>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {membershipError?.message ??
+                membershipDashboard?.message ??
+                "The membership dashboard did not return statistics. Recruitment data remains available."}
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+              <StatCard
+                title="Total members"
+                value={membershipStats.total_members}
+                description="All membership records"
+                icon={Users}
+              />
+              <StatCard
+                title="Active members"
+                value={membershipStats.active_members}
+                description="Currently active"
+                icon={UserCheck}
+              />
+              <StatCard
+                title="Pending members"
+                value={membershipStats.pending_members}
+                description="Awaiting processing"
+                icon={Hourglass}
+              />
+              <StatCard
+                title="Expired members"
+                value={membershipStats.expired_members}
+                description="Membership has expired"
+                icon={Clock}
+              />
+              <StatCard
+                title="Suspended members"
+                value={membershipStats.suspended_members}
+                description="Temporarily suspended"
+                icon={UserX}
+              />
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="rounded-xl border bg-card p-5">
+                <p className="text-sm text-muted-foreground">
+                  Expiring within 7 days
+                </p>
+                <p className="mt-2 text-2xl font-bold tabular-nums">
+                  {membershipStats.expiring_within_7_days}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Active memberships nearing expiry
+                </p>
+              </div>
+              <div className="rounded-xl border bg-card p-5">
+                <p className="text-sm text-muted-foreground">
+                  Expiring within 30 days
+                </p>
+                <p className="mt-2 text-2xl font-bold tabular-nums">
+                  {membershipStats.expiring_within_30_days}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Plan renewal follow-up
+                </p>
+              </div>
+              <div className="rounded-xl border bg-card p-5">
+                <p className="text-sm text-muted-foreground">
+                  New members Â· last 12 months
+                </p>
+                <p className="mt-2 text-2xl font-bold tabular-nums">
+                  {membershipStats.new_members_last_12_months}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Membership records created
+                </p>
+              </div>
+            </div>
+
+            {membershipStats.past_expiry_date > 0 && (
+              <div className="flex flex-col gap-3 rounded-xl border border-amber-300/60 bg-amber-50/60 p-4 text-amber-950 sm:flex-row sm:items-center sm:justify-between dark:bg-amber-950/20 dark:text-amber-100">
+                <div>
+                  <p className="font-semibold">
+                    {membershipStats.past_expiry_date} active membership(s)
+                    have passed their expiry date
+                  </p>
+                  <p className="mt-1 text-sm opacity-80">
+                    Review these records and update their membership status.
+                  </p>
+                </div>
+                <Link
+                  href="/protected/members"
+                  className="inline-flex w-fit items-center gap-2 rounded-lg border border-current/20 px-3 py-2 text-sm font-medium hover:bg-black/5 dark:hover:bg-white/5"
+                >
+                  Review members <ArrowUpRight size={15} />
+                </Link>
+              </div>
+            )}
+
+            {growth.length > 0 && (
+              <div className="rounded-xl border bg-card p-5">
+                <div className="mb-5 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
+                  <div>
+                    <h3 className="font-semibold">Membership growth</h3>
+                    <p className="text-xs text-muted-foreground">
+                      New membership records by month Â· last 12 months
+                    </p>
+                  </div>
+                  <span className="text-sm font-semibold">
+                    {membershipStats.new_members_last_12_months} new members
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 gap-3 sm:grid-cols-12">
+                  {growth.map((item) => (
+                    <div
+                      key={item.month}
+                      className="flex min-w-0 flex-col items-center gap-2"
+                    >
+                      <span className="text-xs font-medium tabular-nums">
+                        {item.new_members}
+                      </span>
+                      <div className="flex h-24 w-full items-end justify-center rounded-md bg-muted/60 p-1">
+                        <div
+                          className="w-full max-w-8 rounded-sm bg-primary"
+                          style={{
+                            height: `${Math.max(
+                              item.new_members > 0 ? 8 : 0,
+                              (item.new_members / maxGrowth) * 100,
+                            )}%`,
+                          }}
+                          title={`${item.new_members} new members`}
+                        />
+                      </div>
+                      <span className="truncate text-[10px] text-muted-foreground">
+                        {formatMonth(item.month)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-xl font-semibold">Quick actions</h2>
+          <p className="text-sm text-muted-foreground">
+            Shortcuts to the main administration areas.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <QuickAction
+            href="/protected/members"
+            title="Manage members"
+            description="Profiles, status, renewals and history"
+          />
+          <QuickAction
+            href="/protected/applications"
+            title="Review applications"
+            description="Evaluate candidates and decisions"
+          />
+          <QuickAction
+            href="#campaigns"
+            title="Recruitment campaigns"
+            description="Create and manage campaigns"
+          />
+          <QuickAction
+            href="#applications"
+            title="Recent applications"
+            description="View the latest submissions"
+          />
+          <QuickAction
+            href="/protected/finance"
+            title="Finance"
+            description="Transactions, memberships and financial records"
+          />
+          <QuickAction
+            href="/protected/users"
+            title="User & roles"
+            description="Manage platform roles and access"
+          />
+        </div>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          title="Total campaigns"
+          value={dashboard.total_campaigns}
+          description="All recruitment campaigns"
+          icon={CalendarDays}
+        />
+        <StatCard
+          title="Open campaigns"
+          value={openCampaigns}
+          description="Currently accepting applications"
+          icon={Users}
+        />
+        <StatCard
+          title="Total applications"
+          value={totalApplications}
+          description="All submitted applications"
+          icon={UserRoundPlus}
+        />
+        <StatCard
+          title="Pending applications"
+          value={pendingApplications}
+          description="Submitted or under review"
+          icon={Clock}
+        />
+      </section>
+
+      <section id="campaigns" className="scroll-mt-8 space-y-4">
+        <CampaignForm />
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-semibold">Recruitment campaigns</h2>
+            <p className="text-sm text-muted-foreground">
+              Overview of your recruitment campaigns.
+            </p>
+          </div>
+          <CalendarDays className="text-muted-foreground" />
+        </div>
+
+        {campaigns.length === 0 ? (
+          <div className="rounded-xl border border-dashed p-8 text-center">
+            <CalendarDays
+              className="mx-auto text-muted-foreground"
+              size={32}
+            />
+            <h3 className="mt-3 font-semibold">No campaigns yet</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Your recruitment campaigns will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {campaigns.map((campaign) => (
+              <div
+                key={campaign.id}
+                className="rounded-xl border bg-card p-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold">{campaign.name_en}</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {campaign.name_fr}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
+                    {statusLabel(campaign.status)}
+                  </span>
+                </div>
+
+                <div className="mt-5 grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-xs text-muted-foreground">
+                      Applications
+                    </p>
+                    <p className="mt-1 text-2xl font-bold">
+                      {campaign.total_applications}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">
+                      Under review
+                    </p>
+                    <p className="mt-1 text-2xl font-bold">
+                      {campaign.under_review}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex justify-between border-t pt-3 text-xs text-muted-foreground">
+                  <span>Start: {formatDate(campaign.start_date)}</span>
+                  <span>End: {formatDate(campaign.end_date)}</span>
+                </div>
+                <CampaignActions campaign={campaign} />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section id="applications" className="scroll-mt-8 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-semibold">Recent applications</h2>
+            <p className="text-sm text-muted-foreground">
+              The latest recruitment applications.
+            </p>
+          </div>
+          <UserRoundPlus className="text-muted-foreground" />
+        </div>
+
+        {applicationError ? (
+          <div className="rounded-xl border border-destructive/30 p-5 text-sm">
+            Unable to retrieve applications: {applicationError.message}
+          </div>
+        ) : applications.length === 0 ? (
+          <div className="rounded-xl border border-dashed p-8 text-center">
+            <UserRoundPlus
+              className="mx-auto text-muted-foreground"
+              size={32}
+            />
+            <h3 className="mt-3 font-semibold">No applications yet</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Applications will appear here when candidates submit them.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted/50 text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Applicant</th>
+                  <th className="px-4 py-3 font-medium">Campaign</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Submitted</th>
+                  <th className="px-4 py-3 font-medium">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {applications.map((application) => (
+                  <tr key={application.id}>
+                    <td className="px-4 py-3">
+                      <p className="font-medium">{application.full_name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {application.email}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3">
+                      {application.campaign_name_en ??
+                        application.campaign_name_fr ??
+                        "General application"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-muted px-2.5 py-1 text-xs">
+                        {statusLabel(application.status)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                      {formatDate(application.submitted_at)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/protected/applications/${application.id}`}
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        Open <ExternalLink size={13} />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div>
+          <Link
+            href="/protected/applications"
+            className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+          >
+            View all applications <ArrowUpRight size={15} />
+          </Link>
+        </div>
+      </section>
+
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <ArrowUpRight size={14} />
+        CTGC administration Â· Data retrieved from Supabase
+      </div>
+    </div>
+  );
+}
+
+
+===== DATABASE: renew_membership FUNCTION =====
+
+CREATE OR REPLACE FUNCTION "public"."renew_membership"("p_member_id" "uuid") RETURNS TABLE("member_id" "uuid", "membership_number" "text", "status" "text", "expires_at" "date")
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+    v_old_status TEXT;
+    v_old_expiry DATE;
+    v_membership_number TEXT;
+    v_new_expiry DATE;
+BEGIN
+    -- Require an authenticated administrator.
+    IF auth.uid() IS NULL OR NOT public.is_admin() THEN
+        RAISE EXCEPTION 'Unauthorized: administrator access required';
+    END IF;
+
+    -- Lock and retrieve the member.
+    SELECT
+        m.status,
+        m.expires_at,
+        m.membership_number
+    INTO
+        v_old_status,
+        v_old_expiry,
+        v_membership_number
+    FROM public.members AS m
+    WHERE m.id = p_member_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Membership not found';
+    END IF;
+
+    IF v_old_status NOT IN ('active', 'expired') THEN
+        RAISE EXCEPTION
+            'Only active or expired memberships can be renewed';
+    END IF;
+
+    IF v_membership_number IS NULL THEN
+        RAISE EXCEPTION 'Membership number is missing';
+    END IF;
+
+    -- Calculate the new 12-month period.
+    IF v_old_expiry IS NOT NULL
+       AND v_old_expiry >= CURRENT_DATE THEN
+
+        v_new_expiry :=
+            (v_old_expiry + INTERVAL '12 months')::DATE;
+    ELSE
+        v_new_expiry :=
+            (CURRENT_DATE + INTERVAL '12 months')::DATE;
+    END IF;
+
+    -- Renew and reactivate.
+    UPDATE public.members AS m
+    SET
+        status = 'active',
+        expires_at = v_new_expiry
+    WHERE m.id = p_member_id;
+
+    -- Preserve the early-renewal history entry.
+    IF v_old_status = 'active' THEN
+        INSERT INTO public.membership_history (
+            member_id,
+            old_status,
+            new_status,
+            membership_number,
+            changed_by,
+            note
+        )
+        VALUES (
+            p_member_id,
+            v_old_status,
+            'active',
+            v_membership_number,
+            auth.uid(),
+            'Membership renewed for 12 months'
+        );
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        m.id,
+        m.membership_number,
+        m.status,
+        m.expires_at
+    FROM public.members AS m
+    WHERE m.id = p_member_id;
+
+END;
+$$;
+
+
+ALTER FUNCTION "public"."renew_membership"("p_member_id" "uuid") OWNER TO "postgres";
+
